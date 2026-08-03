@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Monitoramento Dasa</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome para Ícones -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Biblioteca EmailJS para Disparos de E-mail -->
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+    <!-- Estilos extras para Impressão -->
+    <style>
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #conteudoPrincipal, #conteudoPrincipal * {
+                visibility: visible;
+            }
+            #conteudoPrincipal {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                margin: 0;
+                padding: 0;
+                background: white !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 font-sans antialiased h-screen overflow-hidden">
+
+    <!-- TELA DE LOGIN -->
+    <div id="telaLogin" class="flex items-center justify-center h-full w-full bg-slate-900 absolute inset-0 z-50">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-96 max-w-full">
+            <div class="text-center mb-6">
+                <div class="bg-blue-600 text-white w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl shadow-lg">
+                    <i class="fa-solid fa-hospital"></i>
+                </div>
+                <h1 class="text-xl font-bold text-slate-800">Painel Dasa</h1>
+                <p class="text-xs text-slate-500 mt-1">Entre com suas credenciais do sistema</p>
+            </div>
+            
+            <div id="erroLogin" class="hidden bg-red-100 border border-red-400 text-red-700 px-4 py-2 rounded text-xs mb-4 text-center"></div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Usuário ou E-mail</label>
+                    <input type="text" id="loginEmail" class="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" placeholder="Digite seu usuário">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Senha</label>
+                    <input type="password" id="loginSenha" class="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" placeholder="••••••••">
+                </div>
+                <button id="btnEntrar" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg text-sm transition shadow-md">
+                    Entrar no Sistema
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTAINER PRINCIPAL DO APP -->
+    <div id="appContainer" class="hidden flex h-screen w-screen overflow-hidden">
+        
+        <!-- SIDEBAR -->
+        <aside id="sidebar" class="w-72 bg-white border-r border-slate-200 flex flex-col z-20 transition-all duration-300">
+            <div id="btnVoltarDashboard" class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 cursor-pointer hover:bg-slate-100 transition" title="Ir para o Dashboard">
+                <div class="flex items-center space-x-2">
+                    <div class="bg-blue-600 text-white w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm">
+                        <i class="fa-solid fa-chart-line"></i>
+                    </div>
+                    <span class="font-bold text-slate-800 text-sm">Painel Monitoramento</span>
+                </div>
+            </div>
+            
+            <div class="p-3 border-b border-slate-100 bg-slate-50/50">
+                <input type="text" placeholder="Pesquisar unidade..." class="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500">
+            </div>
+
+            <div id="treeViewContainer" class="flex-1 overflow-y-auto p-2 space-y-1">
+                <!-- Carregado via JS -->
+            </div>
+
+            <div class="p-3 border-t border-slate-200 bg-slate-50 text-xs text-slate-500 text-center">
+                4mall Solutions &copy; 2026
+            </div>
+        </aside>
+
+        <!-- CONTEÚDO DA PÁGINA -->
+        <div class="flex-1 flex flex-col min-w-0 bg-slate-50">
+            
+            <!-- TOPBAR -->
+            <header class="bg-slate-800 border-b border-slate-700 h-14 flex items-center justify-between px-6 z-10 shadow-sm text-white">
+                <div class="flex items-center space-x-4">
+                    <button id="toggleSidebar" class="text-slate-300 hover:text-white transition">
+                        <i class="fa-solid fa-bars text-lg"></i>
+                    </button>
+
+                    <!-- MENU OPÇÕES DROPDOWN -->
+                    <div class="relative">
+                        <button id="btnMenuOpcoesTopo" class="flex items-center space-x-2 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-xs font-semibold transition focus:outline-none cursor-pointer">
+                            <span>Opções</span>
+                            <i class="fa-solid fa-chevron-down text-[10px]"></i>
+                        </button>
+
+                        <div id="dropdownOpcoesTopo" class="hidden absolute left-0 mt-2 w-56 bg-white text-slate-700 border border-slate-200 rounded-xl shadow-xl py-2 z-50 text-xs">
+                            <a href="#" data-view="dashboard" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700 font-semibold"><i class="fa-solid fa-chart-line w-6 text-blue-600"></i> Dashboard</a>
+                            <div class="border-t border-slate-100 my-1"></div>
+                            <a href="#" data-view="unidades" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-house-chimney w-6 text-slate-500"></i> Unidades</a>
+                            <a href="#" data-view="setores" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-sitemap w-6 text-slate-500"></i> Setores</a>
+                            <a href="#" data-view="equipamentos" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-microchip w-6 text-slate-500"></i> Equipamentos</a>
+                            <a href="#" data-view="usuarios" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-users w-6 text-slate-500"></i> Usuários</a>
+                            <a href="#" data-view="relatorios" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-file-lines w-6 text-slate-500"></i> Relatórios</a>
+                            <a href="#" data-view="alarmes" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-bell w-6 text-slate-500"></i> Alarmes</a>
+                            <div class="border-t border-slate-100 my-1"></div>
+                            <a href="#" data-view="recursos" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-circle-info w-6 text-slate-500"></i> Recursos</a>
+                            <a href="#" data-view="opcionais" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-gear w-6 text-slate-500"></i> Opcionais</a>
+                            <a href="#" data-view="suporte" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-headset w-6 text-slate-500"></i> Suporte</a>
+                        </div>
+                    </div>
+
+                    <h2 class="font-bold text-slate-200 text-sm tracking-wide">DASA</h2>
+                </div>
+
+                <div class="flex items-center space-x-4">
+                    <button id="fullscreenBtn" class="text-slate-300 hover:text-white transition" title="Tela Cheia">
+                        <i class="fa-solid fa-expand"></i>
+                    </button>
+                    
+                    <div class="relative">
+                        <button id="menuOpcoesBtn" class="flex items-center space-x-2 focus:outline-none cursor-pointer">
+                            <div id="userAvatar" class="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow">U</div>
+                            <span id="userNameDisplay" class="text-xs font-semibold text-slate-200">Usuário</span>
+                            <i class="fa-solid fa-chevron-down text-xs text-slate-400"></i>
+                        </button>
+                        
+                        <div id="menuOpcoesDropdown" class="hidden absolute right-0 mt-2 w-48 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-50 text-xs">
+                            <button id="btnSair" class="w-full text-left px-4 py-2 text-red-600 hover:bg-red-50 flex items-center font-medium cursor-pointer">
+                                <i class="fa-solid fa-right-from-bracket mr-2"></i> Logout
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- CONTEÚDO DINÂMICO -->
+            <main id="conteudoPrincipal" class="flex-1 overflow-y-auto p-6">
+                <!-- Renderizado via script -->
+            </main>
+        </div>
+    </div>
+
+    <!-- MODAIS -->
+    <div id="modalConfigTag" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="bg-slate-800 text-white px-6 py-4 flex justify-between items-center">
+                <h3 class="font-bold text-sm">Configurações da Tag: <span id="modalConfigMac" class="text-blue-400"></span></h3>
+                <button id="modalConfigFecharBtn" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-6 space-y-4 text-xs text-slate-700">
+                <p>Gerenciamento de parâmetros desta etiqueta.</p>
+            </div>
+            <div class="bg-slate-50 px-6 py-3 flex justify-end space-x-2 border-t border-slate-100">
+                <button id="modalConfigCancelar" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg text-xs">Fechar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modalSilenciar" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="bg-slate-800 text-white px-6 py-4 flex justify-between items-center">
+                <h3 class="font-bold text-sm">Silenciar Alertas: <span id="modalSilenciarMac" class="text-blue-400"></span></h3>
+                <button id="modalSilenciarFechar" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-6 text-xs text-slate-700">
+                <p>Deseja silenciar os alarmes?</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCRIPT DE NAVEGAÇÃO E ROTAS -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const btnMenuOpcoesTopo = document.getElementById('btnMenuOpcoesTopo');
+            const dropdownOpcoesTopo = document.getElementById('dropdownOpcoesTopo');
+            const conteudoPrincipal = document.getElementById('conteudoPrincipal');
+            const btnVoltarDashboard = document.getElementById('btnVoltarDashboard');
+            const menuOpcoesBtn = document.getElementById('menuOpcoesBtn');
+            const menuOpcoesDropdown = document.getElementById('menuOpcoesDropdown');
+            const btnSair = document.getElementById('btnSair');
+            const appContainer = document.getElementById('appContainer');
+            const telaLogin = document.getElementById('telaLogin');
+
+            // Toggle para o dropdown do usuário (avatar/nome/setinha)
+            if (menuOpcoesBtn && menuOpcoesDropdown) {
+                menuOpcoesBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    menuOpcoesDropdown.classList.toggle('hidden');
+                });
+
+                document.addEventListener('click', (e) => {
+                    if (!menuOpcoesBtn.contains(e.target) && !menuOpcoesDropdown.contains(e.target)) {
+                        menuOpcoesDropdown.classList.add('hidden');
+                    }
+                });
+            }
+
+            // Ação do Botão Logout / Sair
+            if (btnSair) {
+                btnSair.addEventListener('click', () => {
+                    menuOpcoesDropdown.classList.add('hidden');
+                    if (appContainer) appContainer.classList.add('hidden');
+                    if (telaLogin) telaLogin.classList.remove('hidden');
+                });
+            }
+
+            // Função para restaurar exatamente o comportamento do dashboard original
+            async function carregarPaginaDashboard() {
+                if (!conteudoPrincipal) return;
+                
+                conteudoPrincipal.innerHTML = '';
+                
+                try {
+                    const moduloDashboard = await import('./js/services/js/dashboard.js');
+                    if (moduloDashboard && typeof moduloDashboard.init === 'function') {
+                        await moduloDashboard.init('conteudoPrincipal');
+                        return;
+                    }
+                    if (moduloDashboard && typeof moduloDashboard.renderDashboardView === 'function') {
+                        await moduloDashboard.renderDashboardView('conteudoPrincipal');
+                        return;
+                    }
+                } catch (e) {
+                    console.log("Reinicializando via script principal do dashboard...");
+                }
+
+                const scriptTag = document.createElement('script');
+                scriptTag.type = 'module';
+                scriptTag.src = './js/services/js/dashboard.js?' + new Date().getTime();
+                document.body.appendChild(scriptTag);
+            }
+
+            if (btnVoltarDashboard) {
+                btnVoltarDashboard.addEventListener('click', () => {
+                    carregarPaginaDashboard();
+                });
+            }
+
+            if (btnMenuOpcoesTopo && dropdownOpcoesTopo) {
+                btnMenuOpcoesTopo.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    dropdownOpcoesTopo.classList.toggle('hidden');
+                });
+
+                document.addEventListener('click', (e) => {
+                    if (!btnMenuOpcoesTopo.contains(e.target) && !dropdownOpcoesTopo.contains(e.target)) {
+                        dropdownOpcoesTopo.classList.add('hidden');
+                    }
+                });
+            }
+
+            const itensMenu = document.querySelectorAll('.menu-opcao-item');
+            itensMenu.forEach(item => {
+                item.addEventListener('click', async (e) => {
+                    e.preventDefault();
+                    const viewName = item.getAttribute('data-view');
+                    
+                    if (dropdownOpcoesTopo) {
+                        dropdownOpcoesTopo.classList.add('hidden');
+                    }
+
+                    if (!conteudoPrincipal) return;
+
+                    if (viewName === 'dashboard') {
+                        await carregarPaginaDashboard();
+                        return;
+                    }
+
+                    switch (viewName) {
+                        case 'usuarios':
+                            try {
+                                conteudoPrincipal.innerHTML = `<div class="bg-white p-6 rounded-xl shadow-sm"><h3 class="text-lg font-bold text-slate-800 mb-4"><i class="fa-solid fa-users text-blue-600 mr-2"></i> Gerenciamento de Usuários</h3><p class="text-sm text-slate-600">Carregando painel de controle...</p></div>`;
+                                const moduloUsuarios = await import('./js/services/js/usuarios.js');
+                                if (moduloUsuarios && typeof moduloUsuarios.renderUsuariosView === 'function') {
+                                    await moduloUsuarios.renderUsuariosView('conteudoPrincipal');
+                                }
+                            } catch (error) {
+                                console.error("Erro ao carregar o módulo de usuários:", error);
+                            }
+                            break;
+
+                        case 'unidades':
+                            try {
+                                conteudoPrincipal.innerHTML = `<div class="bg-white p-6 rounded-xl shadow-sm"><h3 class="text-lg font-bold text-slate-800 mb-4"><i class="fa-solid fa-house-chimney text-blue-600 mr-2"></i> Gerenciamento de Unidades</h3><p class="text-sm text-slate-600">Carregando unidades...</p></div>`;
+                                const moduloUnidades = await import('./js/services/unidadesService.js');
+                                if (moduloUnidades && typeof moduloUnidades.renderUnidadesView === 'function') {
+                                    await moduloUnidades.renderUnidadesView('conteudoPrincipal');
+                                }
+                            } catch (error) {
+                                console.error("Erro ao carregar unidades:", error);
+                            }
+                            break;
+
+                        case 'setores':
+                            conteudoPrincipal.innerHTML = `
+                                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                    <div class="flex justify-between items-center mb-4">
+                                        <h3 class="text-lg font-bold text-slate-800"><i class="fa-solid fa-sitemap text-blue-600 mr-2"></i> Gerenciamento de Setores</h3>
+                                    </div>
+                                    <div class="border border-slate-100 rounded-lg p-4 text-xs text-slate-600 bg-slate-50">Nenhum setor cadastrado.</div>
+                                </div>`;
+                            break;
+
+                        case 'equipamentos':
+                            try {
+                                conteudoPrincipal.innerHTML = `<div class="bg-white p-6 rounded-xl shadow-sm"><h3 class="text-lg font-bold text-slate-800 mb-4"><i class="fa-solid fa-microchip text-blue-600 mr-2"></i> Gerenciamento de Equipamentos</h3></div>`;
+                                const moduloEquipamentos = await import('./js/services/equipamentosService.js');
+                                if (moduloEquipamentos && typeof moduloEquipamentos.renderEquipamentosView === 'function') {
+                                    await moduloEquipamentos.renderEquipamentosView('conteudoPrincipal');
+                                }
+                            } catch (error) {
+                                console.error("Erro ao carregar equipamentos:", error);
+                            }
+                            break;
+
+                        case 'relatorios':
+                            try {
+                                conteudoPrincipal.innerHTML = `<div class="bg-white p-6 rounded-xl shadow-sm"><h3 class="text-lg font-bold text-slate-800 mb-4"><i class="fa-solid fa-file-lines text-blue-600 mr-2"></i> Central de Relatórios</h3></div>`;
+                                const moduloRelatorios = await import('./js/services/relatoriosService.js');
+                                if (moduloRelatorios && typeof moduloRelatorios.renderRelatoriosView === 'function') {
+                                    await moduloRelatorios.renderRelatoriosView('conteudoPrincipal');
+                                }
+                            } catch (error) {
+                                console.error("Erro ao carregar relatórios:", error);
+                            }
+                            break;
+
+                        case 'alarmes':
+                            try {
+                                conteudoPrincipal.innerHTML = `<div class="bg-white p-6 rounded-xl shadow-sm"><h3 class="text-lg font-bold text-slate-800 mb-4"><i class="fa-solid fa-bell text-blue-600 mr-2"></i> Central de Alarmes</h3><p class="text-sm text-slate-600">Carregando alarmes...</p></div>`;
+                                const moduloAlarmes = await import('./js/services/alarmesService.js');
+                                if (moduloAlarmes && typeof moduloAlarmes.renderAlarmesView === 'function') {
+                                    await moduloAlarmes.renderAlarmesView('conteudoPrincipal');
+                                }
+                            } catch (error) {
+                                console.error("Erro ao carregar a página de alarmes:", error);
+                                conteudoPrincipal.innerHTML = `
+                                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                        <h3 class="text-lg font-bold text-red-600 mb-2"><i class="fa-solid fa-triangle-exclamation mr-2"></i> Erro ao carregar módulo</h3>
+                                        <p class="text-xs text-slate-600">Não foi possível carregar o arquivo alarmesService.js.</p>
+                                    </div>`;
+                            }
+                            break;
+
+                        case 'recursos':
+                            conteudoPrincipal.innerHTML = `
+                                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                    <h3 class="text-lg font-bold text-slate-800 mb-2"><i class="fa-solid fa-circle-info text-blue-600 mr-2"></i> Recursos</h3>
+                                    <div class="border border-slate-100 rounded-lg p-4 text-xs text-slate-600 bg-slate-50">Informações gerais ativas.</div>
+                                </div>`;
+                            break;
+
+                        case 'opcionais':
+                            conteudoPrincipal.innerHTML = `
+                                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                    <h3 class="text-lg font-bold text-slate-800 mb-2"><i class="fa-solid fa-gear text-blue-600 mr-2"></i> Opcionais</h3>
+                                    <div class="border border-slate-100 rounded-lg p-4 text-xs text-slate-600 bg-slate-50">Nenhum parâmetro adicional.</div>
+                                </div>`;
+                            break;
+
+                        case 'suporte':
+                            conteudoPrincipal.innerHTML = `
+                                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                    <h3 class="text-lg font-bold text-slate-800 mb-2"><i class="fa-solid fa-headset text-blue-600 mr-2"></i> Suporte Técnico</h3>
+                                    <div class="border border-slate-100 rounded-lg p-4 text-xs text-slate-600 bg-slate-50">Entre em contato com a equipe de TI.</div>
+                                </div>`;
+                            break;
+
+                        default:
+                            conteudoPrincipal.innerHTML = `
+                                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                    <h3 class="text-lg font-bold text-slate-800 mb-2">Módulo: ${viewName.toUpperCase()}</h3>
+                                </div>`;
+                            break;
+                    }
+                });
+            });
+        });
+    </script>
+
+    <!-- SCRIPT PRINCIPAL DO DASHBOARD ORIGINAL -->
+    <script type="module" src="./js/services/js/dashboard.js"></script>
+</body>
+</html>
