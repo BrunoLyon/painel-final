@@ -1,0 +1,13 @@
+{
+  "cleanUrls": true,
+  "framework": null,
+  "installCommand": "npm install",
+  "buildCommand": null,
+  "outputDirectory": ".",
+  "routes": [
+    { "src": "/api/kkm", "dest": "/api/kkm.js" },
+    { "src": "/api/tracker-ct", "dest": "/api/tracker-ct.js" },
+    { "handle": "filesystem" },
+    { "src": "/(.*)", "dest": "/index.html" }
+  ]
+}

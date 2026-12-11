@@ -1,5 +1,6 @@
 import { db } from '../firebase-config.js';
 import { collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { ToastComponent } from '../components/toastComponent.js';
 
 const usuariosRef = collection(db, "usuarios");
 
@@ -31,18 +32,37 @@ export function iniciarSistema(callbackSucesso) {
         if (typeof callbackSucesso === 'function') callbackSucesso(user);
     } else {
         if (user) localStorage.removeItem('usuarioLogado');
-        if (appContainer) appContainer.classList.add('hidden');
-        if (telaLogin) telaLogin.classList.remove('hidden');
+        if (!window.location.pathname.includes('login.html')) {
+            window.location.href = 'login.html';
+        }
     }
 }
 
 export function configurarEventosLogin(aoLogarComSucesso) {
     const btnEntrar = document.getElementById('btnEntrar');
+    const btnToggleSenha = document.getElementById('btnToggleSenha');
+    const loginSenha = document.getElementById('loginSenha');
+    const iconeOlho = document.getElementById('iconeOlho');
+
+    if (btnToggleSenha && loginSenha && iconeOlho) {
+        btnToggleSenha.addEventListener('click', () => {
+            if (loginSenha.type === 'password') {
+                loginSenha.type = 'text';
+                iconeOlho.classList.remove('fa-eye');
+                iconeOlho.classList.add('fa-eye-slash');
+            } else {
+                loginSenha.type = 'password';
+                iconeOlho.classList.remove('fa-eye-slash');
+                iconeOlho.classList.add('fa-eye');
+            }
+        });
+    }
+
     if (!btnEntrar) return;
 
     btnEntrar.addEventListener('click', async () => {
         const userInput = document.getElementById('loginEmail').value.trim();
-        const senhaInput = document.getElementById('loginSenha').value.trim();
+        const senhaInput = loginSenha.value.trim();
         const errDiv = document.getElementById('erroLogin');
         if (errDiv) errDiv.classList.add('hidden');
 
@@ -86,6 +106,7 @@ export function configurarEventosLogin(aoLogarComSucesso) {
             }
 
             localStorage.setItem('usuarioLogado', JSON.stringify(usuarioEncontrado));
+            ToastComponent.show(`Bem-vindo, ${usuarioEncontrado.nome}!`, 'success');
             iniciarSistema(aoLogarComSucesso);
         } catch (error) {
             console.error("Erro no login:", error);

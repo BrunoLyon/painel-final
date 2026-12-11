@@ -3,395 +3,280 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Painel de Monitoramento Dasa</title>
-    <!-- Tailwind CSS CDN -->
+    <title>Painel de Monitoramento - 4mall Solutions</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='28' fill='%2300a4a6'/><text x='50%' y='55%' dominant-baseline='central' text-anchor='middle' font-family='Arial, sans-serif' font-weight='900' font-size='68' fill='%23ffffff'>4</text></svg>">
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- FontAwesome para Ícones -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        // O Verde Água/Teal da saúde
+                        brand: {
+                            50: '#e0fafa',
+                            100: '#b3f2f2',
+                            500: '#00a4a6',
+                            600: '#008a8c',
+                            700: '#006d6f'
+                        },
+                        // Substitui o azul padrão do sistema pelo nosso verde
+                        blue: {
+                            50: '#e0fafa',
+                            100: '#b3f2f2',
+                            600: '#00a4a6',
+                            700: '#008a8c'
+                        },
+                        // Cores de fundo técnicas
+                        slate: {
+                            25: '#f1f4f5', // Cinza mais fraco para a Sidebar
+                            50: '#dee4e6', // Cinza técnico do fundo geral
+                            100: '#cfd8da',
+                            200: '#b0bec5'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'Arial', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Biblioteca EmailJS para Disparos de E-mail -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-    <!-- Estilos extras para Impressão -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <!-- LEAFLET MAPS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
     <style>
-        @media print {
-            body * {
-                visibility: hidden;
-            }
-            #conteudoPrincipal, #conteudoPrincipal * {
-                visibility: visible;
-            }
-            #conteudoPrincipal {
+        * {
+            box-sizing: border-box;
+        }
+
+        /* Scrollbars elegantes e modernos */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Transições suaves globais em elementos interativos */
+        button, input, select, textarea, a {
+            transition: all 0.2s ease-in-out;
+        }
+
+        @media (min-width: 1200px) {
+            #appContainer {
+                transform: scale(0.75);
+                transform-origin: top left;
+                width: 133.3333vw;
+                height: 133.3333vh;
                 position: absolute;
-                left: 0;
                 top: 0;
-                width: 100%;
-                margin: 0;
-                padding: 0;
-                background: white !important;
+                left: 0;
             }
+            body {
+                overflow: hidden;
+            }
+        }
+
+        @media print {
+            body * { visibility: hidden; }
+            #conteudoPrincipal, #conteudoPrincipal * { visibility: visible; }
+            #conteudoPrincipal { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0; background: white !important; }
         }
     </style>
 </head>
-<body class="bg-slate-100 font-sans antialiased h-screen overflow-hidden">
-
-    <!-- TELA DE LOGIN -->
-    <div id="telaLogin" class="flex items-center justify-center h-full w-full bg-slate-900 absolute inset-0 z-50">
-        <div class="bg-white p-8 rounded-2xl shadow-2xl w-96 max-w-full">
-            <div class="text-center mb-6">
-                <div class="bg-blue-600 text-white w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl shadow-lg">
-                    <i class="fa-solid fa-hospital"></i>
+<body class="bg-slate-50 font-sans antialiased h-screen overflow-hidden">
+    <!-- TELA DE LOGIN PREMIUM -->
+    <div id="loginContainer" class="flex items-center justify-center h-screen w-screen bg-slate-50 px-4">
+        <div class="bg-white p-10 rounded-[2.5rem] shadow-2xl border border-slate-200 w-full max-w-md animate-fadeIn">
+            <div class="text-center mb-10">
+                <img src="./LOGO TOP BAR.png" alt="4mall" class="h-16 mx-auto mb-6 object-contain">
+                <h2 class="text-2xl font-black text-slate-800 tracking-tight">Acesso ao Painel</h2>
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mt-2">Monitoramento e rastreio de ativos 2026</p>
+                <div class="mt-4 pt-4 border-t border-slate-50">
+                    <a href="https://zxyghzzyoisatlcjonoc.supabase.co/storage/v1/object/public/downloads/Gateway_4Mall_V3.5_.apk" download class="inline-flex items-center gap-2 px-4 py-2 bg-slate-50 hover:bg-slate-100 text-blue-600 rounded-xl text-[10px] font-black uppercase tracking-widest transition border border-blue-50/50">
+                        <i class="fa-solid fa-circle-arrow-down text-sm"></i> Baixar APK Oficial
+                    </a>
                 </div>
-                <h1 class="text-xl font-bold text-slate-800">Painel Dasa</h1>
-                <p class="text-xs text-slate-500 mt-1">Entre com suas credenciais do sistema</p>
             </div>
-            
-            <div id="erroLogin" class="hidden bg-red-100 border border-red-400 text-red-700 px-4 py-2 rounded text-xs mb-4 text-center"></div>
 
-            <div class="space-y-4">
+            <form id="loginForm" class="space-y-6">
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Usuário ou E-mail</label>
-                    <input type="text" id="loginEmail" class="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" placeholder="Digite seu usuário">
+                    <label class="block text-[10px] font-black text-slate-500 uppercase mb-2 ml-1">E-mail Corporativo</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-envelope absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 text-xs"></i>
+                        <input type="email" id="loginEmail" required class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-100 rounded-2xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-blue-600/20 transition-all" placeholder="ex: seu@email.com">
+                    </div>
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Senha</label>
-                    <input type="password" id="loginSenha" class="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" placeholder="••••••••">
+                    <label class="block text-[10px] font-black text-slate-500 uppercase mb-2 ml-1">Senha de Acesso</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 text-xs"></i>
+                        <input type="password" id="loginSenha" required class="w-full pl-10 pr-12 py-3 bg-slate-50 border border-slate-100 rounded-2xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-blue-600/20 transition-all" placeholder="••••••••">
+                        <button type="button" id="btnToggleSenha" class="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 transition-colors">
+                            <i id="iconeOlho" class="fa-solid fa-eye text-xs"></i>
+                        </button>
+                    </div>
                 </div>
-                <button id="btnEntrar" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg text-sm transition shadow-md">
-                    Entrar no Sistema
+                <button type="submit" id="btnLogin" class="w-full py-4 bg-blue-600 text-white font-black rounded-2xl uppercase tracking-widest shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all flex items-center justify-center gap-2 group">
+                    <span>Entrar no Sistema</span>
+                    <i class="fa-solid fa-arrow-right group-hover:translate-x-1 transition-transform"></i>
                 </button>
+            </form>
+
+            <div id="loginErro" class="hidden mt-6 p-4 bg-red-50 border border-red-100 text-red-600 text-xs font-bold rounded-2xl text-center animate-bounce">
+                Credenciais inválidas ou sem permissão.
             </div>
         </div>
     </div>
 
-    <!-- CONTAINER PRINCIPAL DO APP -->
+    <!-- PAINEL DE MONITORAMENTO (Inicia escondido) -->
     <div id="appContainer" class="hidden flex h-screen w-screen overflow-hidden">
-        
-        <!-- SIDEBAR -->
-        <aside id="sidebar" class="w-72 bg-white border-r border-slate-200 flex flex-col z-20 transition-all duration-300">
-            <div id="btnVoltarDashboard" class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 cursor-pointer hover:bg-slate-100 transition" title="Ir para o Dashboard">
-                <div class="flex items-center space-x-2">
-                    <div class="bg-blue-600 text-white w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm">
-                        <i class="fa-solid fa-chart-line"></i>
-                    </div>
-                    <span class="font-bold text-slate-800 text-sm">Painel Monitoramento</span>
+        <aside id="sidebar" class="w-72 bg-slate-25 border-r border-slate-200 flex flex-col z-20 transition-all duration-300">
+            <!-- BRAND BOX: LOGO OFICIAL -->
+            <div id="btnVoltarDashboard" class="border-b border-slate-200 bg-white cursor-pointer hover:bg-slate-100 transition-all duration-300 flex items-center justify-center h-32 p-1 overflow-hidden" title="Ir para o Dashboard">
+                <img src="./LOGO TOP BAR.png" alt="4mall Solutions" class="w-[99%] h-[99%] object-contain filter brightness-[1.02] contrast-[1.02]">
+            </div>
+
+            <!-- PESQUISA REFINADA -->
+            <div class="p-4 border-b border-slate-200 bg-slate-100/50">
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-300 text-[10px]"></i>
+                    <input type="text" placeholder="Filtrar unidades..." class="w-full pl-8 pr-3 py-2 text-[11px] font-bold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-600/5 transition-all outline-none text-slate-600">
                 </div>
             </div>
-            
-            <div class="p-3 border-b border-slate-100 bg-slate-50/50">
-                <input type="text" placeholder="Pesquisar unidade..." class="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500">
-            </div>
-
-            <div id="treeViewContainer" class="flex-1 overflow-y-auto p-2 space-y-1">
-                <!-- Carregado via JS -->
-            </div>
-
-            <div class="p-3 border-t border-slate-200 bg-slate-50 text-xs text-slate-500 text-center">
-                4mall Solutions &copy; 2026
-            </div>
+            <div id="treeViewContainer" class="flex-1 overflow-y-auto p-2 space-y-1"></div>
+            <div class="p-3 border-t border-slate-200 bg-slate-50 text-xs text-slate-500 text-center">4mall Solutions &copy; 2026</div>
         </aside>
-
-        <!-- CONTEÚDO DA PÁGINA -->
         <div class="flex-1 flex flex-col min-w-0 bg-slate-50">
-            
-            <!-- TOPBAR -->
             <header class="bg-slate-800 border-b border-slate-700 h-14 flex items-center justify-between px-6 z-10 shadow-sm text-white">
                 <div class="flex items-center space-x-4">
-                    <button id="toggleSidebar" class="text-slate-300 hover:text-white transition">
-                        <i class="fa-solid fa-bars text-lg"></i>
-                    </button>
-
-                    <!-- MENU OPÇÕES DROPDOWN -->
+                    <button id="toggleSidebar" class="text-slate-300 hover:text-white transition"><i class="fa-solid fa-bars text-lg"></i></button>
                     <div class="relative">
                         <button id="btnMenuOpcoesTopo" class="flex items-center space-x-2 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-xs font-semibold transition focus:outline-none cursor-pointer">
-                            <span>Opções</span>
-                            <i class="fa-solid fa-chevron-down text-[10px]"></i>
+                            <span>Opções</span><i class="fa-solid fa-chevron-down text-[10px]"></i>
                         </button>
-
                         <div id="dropdownOpcoesTopo" class="hidden absolute left-0 mt-2 w-56 bg-white text-slate-700 border border-slate-200 rounded-xl shadow-xl py-2 z-50 text-xs">
-                            <a href="#" data-view="dashboard" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700 font-semibold"><i class="fa-solid fa-chart-line w-6 text-blue-600"></i> Dashboard</a>
+                            <a href="#/dashboard" data-view="dashboard" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700 font-semibold"><i class="fa-solid fa-chart-line w-6 text-blue-600"></i> Dashboard</a>
                             <div class="border-t border-slate-100 my-1"></div>
-                            <a href="#" data-view="unidades" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-house-chimney w-6 text-slate-500"></i> Unidades</a>
-                            <a href="#" data-view="setores" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-sitemap w-6 text-slate-500"></i> Setores</a>
-                            <a href="#" data-view="equipamentos" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-microchip w-6 text-slate-500"></i> Equipamentos</a>
-                            <a href="#" data-view="usuarios" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-users w-6 text-slate-500"></i> Usuários</a>
-                            <a href="#" data-view="relatorios" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-file-lines w-6 text-slate-500"></i> Relatórios</a>
-                            <a href="#" data-view="alarmes" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-bell w-6 text-slate-500"></i> Alarmes</a>
+                            <a href="#/unidades" data-view="unidades" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-house-chimney w-6 text-slate-500"></i> Unidades</a>
+                            <a href="#/setores" data-view="setores" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-sitemap w-6 text-slate-500"></i> Setores</a>
+                            <a href="#/ranges" data-view="ranges" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-gears w-6 text-slate-500"></i> Ranges de Alarmes</a>
+                            <a href="#/equipamentos" data-view="equipamentos" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-microchip w-6 text-slate-500"></i> Equipamentos</a>
+                            <a href="#/usuarios" data-view="usuarios" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-users w-6 text-slate-500"></i> Usuários</a>
+                            <a href="#/relatorios" data-view="relatorios" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-file-lines w-6 text-slate-500"></i> Relatórios</a>
+                            <a href="#/alarmes" data-view="alarmes" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-bell w-6 text-slate-500"></i> Alarmes</a>
+                            <a href="#/rota" data-view="rota" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-route w-6 text-slate-500"></i> Rastreamento de Rota</a>
+                            <a href="#/gateways" data-view="gateways" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-server w-6 text-slate-500"></i> Infraestrutura Gateways</a>
                             <div class="border-t border-slate-100 my-1"></div>
-                            <a href="#" data-view="recursos" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-circle-info w-6 text-slate-500"></i> Recursos</a>
-                            <a href="#" data-view="opcionais" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-gear w-6 text-slate-500"></i> Opcionais</a>
-                            <a href="#" data-view="suporte" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-headset w-6 text-slate-500"></i> Suporte</a>
+                            <a href="#/suporte" data-view="suporte" class="menu-opcao-item flex items-center px-4 py-2 hover:bg-slate-100 transition text-slate-700"><i class="fa-solid fa-headset w-6 text-slate-500"></i> Suporte</a>
                         </div>
                     </div>
-
-                    <h2 class="font-bold text-slate-200 text-sm tracking-wide">DASA</h2>
+                    <h2 class="font-bold text-slate-200 text-sm tracking-wide uppercase">4mall Solutions</h2>
                 </div>
-
                 <div class="flex items-center space-x-4">
-                    <button id="fullscreenBtn" class="text-slate-300 hover:text-white transition" title="Tela Cheia">
-                        <i class="fa-solid fa-expand"></i>
-                    </button>
-                    
+                    <button id="fullscreenBtn" class="text-slate-300 hover:text-white transition" title="Tela Cheia"><i class="fa-solid fa-expand"></i></button>
                     <div class="relative">
                         <button id="menuOpcoesBtn" class="flex items-center space-x-2 focus:outline-none cursor-pointer">
                             <div id="userAvatar" class="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow">U</div>
                             <span id="userNameDisplay" class="text-xs font-semibold text-slate-200">Usuário</span>
                             <i class="fa-solid fa-chevron-down text-xs text-slate-400"></i>
                         </button>
-                        
-                        <div id="menuOpcoesDropdown" class="hidden absolute right-0 mt-2 w-48 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-50 text-xs">
-                            <button id="btnSair" class="w-full text-left px-4 py-2 text-red-600 hover:bg-red-50 flex items-center font-medium cursor-pointer">
+                        <div id="menuOpcoesDropdown" class="hidden absolute right-0 mt-2 w-52 bg-white border border-slate-200 rounded-2xl shadow-2xl py-2 z-50 text-xs">
+                            <button id="btnMeuPerfil" class="w-full text-left px-4 py-2.5 text-slate-700 hover:bg-slate-50 flex items-center font-bold cursor-pointer transition">
+                                <i class="fa-solid fa-user-pen mr-2.5 text-[#00a4a6]"></i> Meu Perfil & Assinatura
+                            </button>
+                            <div class="border-t border-slate-100 my-1"></div>
+                            <button id="btnSair" class="w-full text-left px-4 py-2.5 text-red-600 hover:bg-red-50 flex items-center font-bold cursor-pointer transition">
                                 <i class="fa-solid fa-right-from-bracket mr-2"></i> Logout
                             </button>
                         </div>
                     </div>
                 </div>
             </header>
-
-            <!-- CONTEÚDO DINÂMICO -->
-            <main id="conteudoPrincipal" class="flex-1 overflow-y-auto p-6">
-                <!-- Renderizado via script -->
-            </main>
+            <main id="conteudoPrincipal" class="flex-1 overflow-y-auto p-6"></main>
         </div>
     </div>
-
-    <!-- MODAIS -->
     <div id="modalConfigTag" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
             <div class="bg-slate-800 text-white px-6 py-4 flex justify-between items-center">
-                <h3 class="font-bold text-sm">Configurações da Tag: <span id="modalConfigMac" class="text-blue-400"></span></h3>
+                <h3 class="font-semibold text-sm">Configurações da Tag: <span id="modalConfigMac" class="text-blue-400 font-bold"></span></h3>
                 <button id="modalConfigFecharBtn" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="p-6 space-y-4 text-xs text-slate-700">
-                <p>Gerenciamento de parâmetros desta etiqueta.</p>
+                <div>
+                    <label class="block font-semibold text-slate-700 uppercase mb-1 tracking-wide">Motorista</label>
+                    <input type="text" id="cfgMotorista" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 uppercase mb-1 tracking-wide">Rota</label>
+                    <input type="text" id="cfgRota" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600">
+                </div>
             </div>
             <div class="bg-slate-50 px-6 py-3 flex justify-end space-x-2 border-t border-slate-100">
-                <button id="modalConfigCancelar" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg text-xs">Fechar</button>
+                <button id="modalConfigCancelar" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg text-xs cursor-pointer">Cancelar</button>
+                <button id="modalConfigSalvar" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs cursor-pointer shadow-md">Salvar</button>
             </div>
         </div>
     </div>
-
     <div id="modalSilenciar" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
             <div class="bg-slate-800 text-white px-6 py-4 flex justify-between items-center">
-                <h3 class="font-bold text-sm">Silenciar Alertas: <span id="modalSilenciarMac" class="text-blue-400"></span></h3>
+                <h3 class="font-bold text-sm">Silenciar: <span id="modalSilenciarMac" class="text-blue-400"></span></h3>
                 <button id="modalSilenciarFechar" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <div class="p-6 text-xs text-slate-700">
-                <p>Deseja silenciar os alarmes?</p>
+            <div class="p-6 text-xs text-slate-700">Deseja silenciar os alarmes?</div>
+        </div>
+    </div>
+    <div id="modalConfigGateway" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-[2rem] shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="bg-slate-800 text-white px-6 py-5 flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 bg-emerald-500 rounded-lg flex items-center justify-center text-white shadow-lg shadow-emerald-500/20"><i class="fa-solid fa-server text-xs"></i></div>
+                    <div>
+                        <h3 class="font-black text-sm uppercase tracking-tight">Editar Gateway</h3>
+                        <p id="modalGmacDisplay" class="text-[9px] text-emerald-400 font-mono font-bold"></p>
+                    </div>
+                </div>
+                <button id="btnFecharModalGateway" class="text-slate-400 hover:text-white transition-colors cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-8 space-y-5">
+                <div>
+                    <label class="block text-[10px] font-black text-slate-400 uppercase mb-2 tracking-widest">Nome do Gateway</label>
+                    <input type="text" id="gwNome" class="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-2xl text-sm font-bold text-slate-700 focus:ring-4 focus:ring-emerald-500/5 focus:border-emerald-500/30 transition-all outline-none" placeholder="Ex: Receptor Farmácia 01">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-400 uppercase mb-2 tracking-widest">Unidade Vinculada</label>
+                    <select id="gwUnidade" class="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-2xl text-sm font-bold text-slate-700 focus:ring-4 focus:ring-emerald-500/5 focus:border-emerald-500/30 transition-all outline-none">
+                        <!-- Opções via JS -->
+                    </select>
+                </div>
+            </div>
+            <div class="bg-slate-50 px-8 py-5 flex justify-end gap-3 border-t border-slate-100">
+                <button id="btnCancelarGateway" class="px-6 py-3 text-slate-400 hover:text-slate-600 font-black uppercase text-[10px] tracking-widest cursor-pointer">Cancelar</button>
+                <button id="btnSalvarGateway" class="px-8 py-3 bg-slate-800 hover:bg-slate-900 text-white font-black uppercase text-[10px] tracking-widest rounded-2xl shadow-xl shadow-slate-200 transition-all cursor-pointer flex items-center gap-2">
+                    Gravar Configuração <i class="fa-solid fa-check text-emerald-400"></i>
+                </button>
             </div>
         </div>
     </div>
 
-    <!-- SCRIPT DE NAVEGAÇÃO E ROTAS -->
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const btnMenuOpcoesTopo = document.getElementById('btnMenuOpcoesTopo');
-            const dropdownOpcoesTopo = document.getElementById('dropdownOpcoesTopo');
-            const conteudoPrincipal = document.getElementById('conteudoPrincipal');
-            const btnVoltarDashboard = document.getElementById('btnVoltarDashboard');
-            const menuOpcoesBtn = document.getElementById('menuOpcoesBtn');
-            const menuOpcoesDropdown = document.getElementById('menuOpcoesDropdown');
-            const btnSair = document.getElementById('btnSair');
-            const appContainer = document.getElementById('appContainer');
-            const telaLogin = document.getElementById('telaLogin');
-
-            // Toggle para o dropdown do usuário (avatar/nome/setinha)
-            if (menuOpcoesBtn && menuOpcoesDropdown) {
-                menuOpcoesBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    menuOpcoesDropdown.classList.toggle('hidden');
-                });
-
-                document.addEventListener('click', (e) => {
-                    if (!menuOpcoesBtn.contains(e.target) && !menuOpcoesDropdown.contains(e.target)) {
-                        menuOpcoesDropdown.classList.add('hidden');
-                    }
-                });
-            }
-
-            // Ação do Botão Logout / Sair
-            if (btnSair) {
-                btnSair.addEventListener('click', () => {
-                    menuOpcoesDropdown.classList.add('hidden');
-                    if (appContainer) appContainer.classList.add('hidden');
-                    if (telaLogin) telaLogin.classList.remove('hidden');
-                });
-            }
-
-            // Função para restaurar exatamente o comportamento do dashboard original
-            async function carregarPaginaDashboard() {
-                if (!conteudoPrincipal) return;
-                
-                conteudoPrincipal.innerHTML = '';
-                
-                try {
-                    const moduloDashboard = await import('./js/services/js/dashboard.js');
-                    if (moduloDashboard && typeof moduloDashboard.init === 'function') {
-                        await moduloDashboard.init('conteudoPrincipal');
-                        return;
-                    }
-                    if (moduloDashboard && typeof moduloDashboard.renderDashboardView === 'function') {
-                        await moduloDashboard.renderDashboardView('conteudoPrincipal');
-                        return;
-                    }
-                } catch (e) {
-                    console.log("Reinicializando via script principal do dashboard...");
-                }
-
-                const scriptTag = document.createElement('script');
-                scriptTag.type = 'module';
-                scriptTag.src = './js/services/js/dashboard.js?' + new Date().getTime();
-                document.body.appendChild(scriptTag);
-            }
-
-            if (btnVoltarDashboard) {
-                btnVoltarDashboard.addEventListener('click', () => {
-                    carregarPaginaDashboard();
-                });
-            }
-
-            if (btnMenuOpcoesTopo && dropdownOpcoesTopo) {
-                btnMenuOpcoesTopo.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    dropdownOpcoesTopo.classList.toggle('hidden');
-                });
-
-                document.addEventListener('click', (e) => {
-                    if (!btnMenuOpcoesTopo.contains(e.target) && !dropdownOpcoesTopo.contains(e.target)) {
-                        dropdownOpcoesTopo.classList.add('hidden');
-                    }
-                });
-            }
-
-            const itensMenu = document.querySelectorAll('.menu-opcao-item');
-            itensMenu.forEach(item => {
-                item.addEventListener('click', async (e) => {
-                    e.preventDefault();
-                    const viewName = item.getAttribute('data-view');
-                    
-                    if (dropdownOpcoesTopo) {
-                        dropdownOpcoesTopo.classList.add('hidden');
-                    }
-
-                    if (!conteudoPrincipal) return;
-
-                    if (viewName === 'dashboard') {
-                        await carregarPaginaDashboard();
-                        return;
-                    }
-
-                    switch (viewName) {
-                        case 'usuarios':
-                            try {
-                                conteudoPrincipal.innerHTML = `<div class="bg-white p-6 rounded-xl shadow-sm"><h3 class="text-lg font-bold text-slate-800 mb-4"><i class="fa-solid fa-users text-blue-600 mr-2"></i> Gerenciamento de Usuários</h3><p class="text-sm text-slate-600">Carregando painel de controle...</p></div>`;
-                                const moduloUsuarios = await import('./js/services/js/usuarios.js');
-                                if (moduloUsuarios && typeof moduloUsuarios.renderUsuariosView === 'function') {
-                                    await moduloUsuarios.renderUsuariosView('conteudoPrincipal');
-                                }
-                            } catch (error) {
-                                console.error("Erro ao carregar o módulo de usuários:", error);
-                            }
-                            break;
-
-                        case 'unidades':
-                            try {
-                                conteudoPrincipal.innerHTML = `<div class="bg-white p-6 rounded-xl shadow-sm"><h3 class="text-lg font-bold text-slate-800 mb-4"><i class="fa-solid fa-house-chimney text-blue-600 mr-2"></i> Gerenciamento de Unidades</h3><p class="text-sm text-slate-600">Carregando unidades...</p></div>`;
-                                const moduloUnidades = await import('./js/services/unidadesService.js');
-                                if (moduloUnidades && typeof moduloUnidades.renderUnidadesView === 'function') {
-                                    await moduloUnidades.renderUnidadesView('conteudoPrincipal');
-                                }
-                            } catch (error) {
-                                console.error("Erro ao carregar unidades:", error);
-                            }
-                            break;
-
-                        case 'setores':
-                            conteudoPrincipal.innerHTML = `
-                                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-                                    <div class="flex justify-between items-center mb-4">
-                                        <h3 class="text-lg font-bold text-slate-800"><i class="fa-solid fa-sitemap text-blue-600 mr-2"></i> Gerenciamento de Setores</h3>
-                                    </div>
-                                    <div class="border border-slate-100 rounded-lg p-4 text-xs text-slate-600 bg-slate-50">Nenhum setor cadastrado.</div>
-                                </div>`;
-                            break;
-
-                        case 'equipamentos':
-                            try {
-                                conteudoPrincipal.innerHTML = `<div class="bg-white p-6 rounded-xl shadow-sm"><h3 class="text-lg font-bold text-slate-800 mb-4"><i class="fa-solid fa-microchip text-blue-600 mr-2"></i> Gerenciamento de Equipamentos</h3></div>`;
-                                const moduloEquipamentos = await import('./js/services/equipamentosService.js');
-                                if (moduloEquipamentos && typeof moduloEquipamentos.renderEquipamentosView === 'function') {
-                                    await moduloEquipamentos.renderEquipamentosView('conteudoPrincipal');
-                                }
-                            } catch (error) {
-                                console.error("Erro ao carregar equipamentos:", error);
-                            }
-                            break;
-
-                        case 'relatorios':
-                            try {
-                                conteudoPrincipal.innerHTML = `<div class="bg-white p-6 rounded-xl shadow-sm"><h3 class="text-lg font-bold text-slate-800 mb-4"><i class="fa-solid fa-file-lines text-blue-600 mr-2"></i> Central de Relatórios</h3></div>`;
-                                const moduloRelatorios = await import('./js/services/relatoriosService.js');
-                                if (moduloRelatorios && typeof moduloRelatorios.renderRelatoriosView === 'function') {
-                                    await moduloRelatorios.renderRelatoriosView('conteudoPrincipal');
-                                }
-                            } catch (error) {
-                                console.error("Erro ao carregar relatórios:", error);
-                            }
-                            break;
-
-                        case 'alarmes':
-                            try {
-                                conteudoPrincipal.innerHTML = `<div class="bg-white p-6 rounded-xl shadow-sm"><h3 class="text-lg font-bold text-slate-800 mb-4"><i class="fa-solid fa-bell text-blue-600 mr-2"></i> Central de Alarmes</h3><p class="text-sm text-slate-600">Carregando alarmes...</p></div>`;
-                                const moduloAlarmes = await import('./js/services/alarmesService.js');
-                                if (moduloAlarmes && typeof moduloAlarmes.renderAlarmesView === 'function') {
-                                    await moduloAlarmes.renderAlarmesView('conteudoPrincipal');
-                                }
-                            } catch (error) {
-                                console.error("Erro ao carregar a página de alarmes:", error);
-                                conteudoPrincipal.innerHTML = `
-                                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-                                        <h3 class="text-lg font-bold text-red-600 mb-2"><i class="fa-solid fa-triangle-exclamation mr-2"></i> Erro ao carregar módulo</h3>
-                                        <p class="text-xs text-slate-600">Não foi possível carregar o arquivo alarmesService.js.</p>
-                                    </div>`;
-                            }
-                            break;
-
-                        case 'recursos':
-                            conteudoPrincipal.innerHTML = `
-                                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-                                    <h3 class="text-lg font-bold text-slate-800 mb-2"><i class="fa-solid fa-circle-info text-blue-600 mr-2"></i> Recursos</h3>
-                                    <div class="border border-slate-100 rounded-lg p-4 text-xs text-slate-600 bg-slate-50">Informações gerais ativas.</div>
-                                </div>`;
-                            break;
-
-                        case 'opcionais':
-                            conteudoPrincipal.innerHTML = `
-                                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-                                    <h3 class="text-lg font-bold text-slate-800 mb-2"><i class="fa-solid fa-gear text-blue-600 mr-2"></i> Opcionais</h3>
-                                    <div class="border border-slate-100 rounded-lg p-4 text-xs text-slate-600 bg-slate-50">Nenhum parâmetro adicional.</div>
-                                </div>`;
-                            break;
-
-                        case 'suporte':
-                            conteudoPrincipal.innerHTML = `
-                                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-                                    <h3 class="text-lg font-bold text-slate-800 mb-2"><i class="fa-solid fa-headset text-blue-600 mr-2"></i> Suporte Técnico</h3>
-                                    <div class="border border-slate-100 rounded-lg p-4 text-xs text-slate-600 bg-slate-50">Entre em contato com a equipe de TI.</div>
-                                </div>`;
-                            break;
-
-                        default:
-                            conteudoPrincipal.innerHTML = `
-                                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-                                    <h3 class="text-lg font-bold text-slate-800 mb-2">Módulo: ${viewName.toUpperCase()}</h3>
-                                </div>`;
-                            break;
-                    }
-                });
-            });
-        });
-    </script>
-
-    <!-- SCRIPT PRINCIPAL DO DASHBOARD ORIGINAL -->
-    <script type="module" src="./js/services/js/dashboard.js"></script>
+    <script type="module" src="./js/main.js"></script>
 </body>
 </html>

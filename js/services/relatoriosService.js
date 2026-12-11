@@ -1,615 +1,925 @@
-// Módulo de Geração e Impressão de Relatórios (js/services/relatoriosService.js)
-import { collection, getDocs, doc, getDoc, query, where, orderBy, collectionGroup, limit } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-import { dbLeituras } from '../firebase-leituras-config.js';
+// js/services/relatoriosService.js - Auditoria Master v2026.FINAL.INTEGRITY.FIXED
+import { DataService } from '../api.js';
+import { PDFGenerator } from './pdfGenerator.js';
+import { ToastComponent } from '../components/toastComponent.js';
 
-export async function renderRelatoriosView(containerId, macSelecionadoParam = null) {
+export async function renderRelatoriosView(containerId, macPreSelecionado = null) {
     const container = document.getElementById(containerId);
     if (!container) return;
 
-    const agora = new Date();
-    const dataAtualPadrao = agora.toISOString().split('T')[0];
+    const d = new Date();
+    const hoje = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 
-    if (!document.getElementById('leaflet-css')) {
-        const link = document.createElement('link');
-        link.id = 'leaflet-css';
-        link.rel = 'stylesheet';
-        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-        document.head.appendChild(link);
-    }
+    let dataInicioDefault = hoje;
 
-    // Estilo CSS de impressão corrigido para ocultar o painel de filtros e exibir perfeitamente o relatório
-    if (!document.getElementById('print-style-relatorio')) {
-        const stylePrint = document.createElement('style');
-        stylePrint.id = 'print-style-relatorio';
-        stylePrint.innerHTML = `
-            @media print {
-                /* Oculta tudo que pertence à navegação, topo e formulários de filtro */
-                header, nav, aside, footer, .no-print {
-                    display: none !important;
-                }
-                body {
-                    background: white !important;
-                    color: black !important;
-                    margin: 0 !important;
-                    padding: 0 !important;
-                }
-                /* Garante que a área de impressão ocupe a página inteira limpa */
-                #areaImpressao {
-                    display: block !important;
-                    position: static !important;
-                    width: 100% !important;
-                    margin: 0 !important;
-                    padding: 0 !important;
-                    border: none !important;
-                    box-shadow: none !important;
-                }
-                /* Evita quebras ruins nas tabelas */
-                tr { page-break-inside: avoid; }
-            }
-        `;
-        document.head.appendChild(stylePrint);
-    }
+    let configAlarme = { temp_min: 2.0, temp_max: 8.0 };
+    let eqAtual = null;
+    let modoTodos = false;
 
     container.innerHTML = `
-        <div class="space-y-6 max-w-6xl mx-auto pb-12">
-            <!-- Cabeçalho Principal -->
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-6 rounded-xl shadow-sm border border-slate-200 gap-4 no-print">
+        <div class="space-y-6 animate-fadeIn">
+            <!-- HEADER -->
+            <div class="bg-slate-25 p-8 rounded-[2.5rem] shadow-sm border border-slate-100 flex flex-col md:flex-row justify-between items-center gap-6">
                 <div>
-                    <h3 class="text-lg font-bold text-slate-800 flex items-center">
-                        <i class="fa-solid fa-file-invoice text-blue-600 mr-2.5"></i> Central de Relatórios e Auditoria Técnica
+                    <h3 class="text-xl font-bold text-slate-800 flex items-center">
+                        <i class="fa-solid fa-clipboard-check text-blue-600 mr-3 text-sm"></i> Auditoria de Conformidade
                     </h3>
-                    <p class="text-xs text-slate-500 mt-1">Defina os filtros de período e parâmetros para gerar, auditar e exportar relatórios operacionais completos.</p>
+                    <p class="text-[9px] text-slate-400 font-semibold uppercase mt-1 tracking-widest">Relatório técnico de rastreabilidade</p>
                 </div>
-                <div class="flex items-center gap-3 flex-wrap">
-                    <button id="btnAtualizarDados" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2.5 rounded-lg text-xs transition flex items-center shadow-sm cursor-pointer">
-                        <i class="fa-solid fa-rotate mr-2"></i> Atualizar Dados
-                    </button>
-                    <button id="btnExportarExcel" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-4 py-2.5 rounded-lg text-xs transition flex items-center shadow-sm cursor-pointer">
-                        <i class="fa-solid fa-file-excel mr-2"></i> Baixar Excel (CSV)
-                    </button>
-                    <button id="btnImprimirRelatorio" class="bg-slate-800 hover:bg-slate-900 text-white font-semibold px-5 py-2.5 rounded-lg text-xs transition flex items-center shadow-sm cursor-pointer">
-                        <i class="fa-solid fa-print mr-2"></i> Imprimir / PDF
-                    </button>
+                <div class="flex flex-wrap gap-2">
+                    <button id="btnExportarExcel" class="px-5 py-2.5 bg-white text-emerald-600 font-bold rounded-xl text-[10px] uppercase border border-emerald-100 cursor-pointer shadow-sm hover:bg-emerald-50 transition"><i class="fa-solid fa-file-csv mr-1.5"></i> CSV</button>
+                    <button id="btnImprimirREQ" class="px-5 py-2.5 bg-slate-800 text-white font-bold rounded-xl text-[10px] uppercase hover:bg-black transition shadow-lg cursor-pointer"><i class="fa-solid fa-file-contract mr-1.5 text-[#00a4a6]"></i> TRACKER CT</button>
+                    <button id="btnImprimirPDF" class="px-5 py-2.5 bg-blue-600 text-white font-bold rounded-xl text-[10px] uppercase hover:bg-blue-700 transition shadow-lg cursor-pointer"><i class="fa-solid fa-print mr-1.5"></i> Imprimir Laudo</button>
                 </div>
             </div>
 
-            <!-- Formulário Profissional de Parâmetros e Filtros -->
-            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-6 no-print">
-                <div class="flex justify-between items-center border-b border-slate-100 pb-3">
-                    <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center">
-                        <i class="fa-solid fa-filter text-blue-600 mr-2"></i> Parâmetros de Emissão e Período
-                    </h4>
+            <!-- FILTROS -->
+            <div class="bg-slate-25 p-8 rounded-[2.5rem] shadow-sm border border-slate-100 space-y-6">
+                <!-- ATALHO RÁPIDO DE PERÍODO -->
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-200/60 pb-4">
+                    <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                        <i class="fa-solid fa-clock-rotate-left text-blue-600"></i> Atalho Rápido de Período:
+                    </span>
+                    <div class="bg-white p-1 rounded-xl border border-slate-200 shadow-sm flex flex-wrap gap-1">
+                        <button class="btn-periodo-rel px-3 py-1.5 text-[9px] font-bold text-slate-400 hover:bg-slate-50 rounded-lg transition" data-h="12">12H</button>
+                        <button class="btn-periodo-rel px-3 py-1.5 text-[9px] font-bold text-slate-400 hover:bg-slate-50 rounded-lg transition" data-h="24">24H</button>
+                        <button class="btn-periodo-rel px-3 py-1.5 text-[9px] font-bold text-slate-400 hover:bg-slate-50 rounded-lg transition" data-h="48">48H</button>
+                        <button class="btn-periodo-rel px-3 py-1.5 text-[9px] font-bold text-slate-400 hover:bg-slate-50 rounded-lg transition" data-h="168">7D</button>
+                        <button class="btn-periodo-rel px-3 py-1.5 text-[9px] font-bold text-slate-400 hover:bg-slate-50 rounded-lg transition" data-h="360">15D</button>
+                        <button class="btn-periodo-rel px-3 py-1.5 text-[9px] font-bold text-slate-400 hover:bg-slate-50 rounded-lg transition" data-h="720">30D</button>
+                    </div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs">
-                    <!-- Equipamento -->
-                    <div class="md:col-span-3">
-                        <label class="block font-bold text-slate-700 uppercase mb-1">Equipamento / Tag (MAC)</label>
-                        <select id="relatorioEquipamento" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white font-medium text-slate-800">
-                            <option value="">Carregando equipamentos...</option>
+                <div class="grid grid-cols-1 md:grid-cols-5 gap-6 items-end">
+                    <div class="md:col-span-1">
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-2 tracking-wider">Equipamento</label>
+                        <select id="selectRelatorioMac" class="w-full px-4 py-3 bg-white border border-slate-200 rounded-2xl font-bold text-slate-800 outline-none focus:ring-4 focus:ring-blue-600/5">
+                            <option value="">Selecione um ativo...</option>
                         </select>
                     </div>
-
-                    <!-- Coluna 1: Período Inicial + Limites -->
-                    <div class="space-y-4">
-                        <div class="bg-slate-50/70 p-4 rounded-lg border border-slate-200/80 space-y-3">
-                            <span class="block font-bold text-blue-900 uppercase tracking-wide text-[11px]">
-                                <i class="fa-solid fa-hourglass-start mr-1 text-blue-600"></i> Início do Relatório
-                            </span>
-                            <div>
-                                <label class="block font-semibold text-slate-600 mb-1 text-[11px]">Data Inicial</label>
-                                <input type="date" id="dataInicioFiltro" value="${dataAtualPadrao}" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
-                            </div>
-                            <div>
-                                <label class="block font-semibold text-slate-600 mb-1 text-[11px]">Horário Inicial</label>
-                                <input type="time" id="horaInicioFiltro" value="" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
-                            </div>
-                        </div>
-
-                        <!-- LIMITES DE ALERTA -->
-                        <div class="bg-blue-50/50 p-4 rounded-lg border border-blue-100 space-y-3">
-                            <span class="block font-bold text-blue-900 uppercase tracking-wide text-[11px]">
-                                <i class="fa-solid fa-triangle-exclamation mr-1 text-blue-600"></i> Limites de Alerta
-                            </span>
-                            
-                            <div class="space-y-1">
-                                <span class="text-[10px] font-bold text-slate-700 uppercase">Temperatura (ºC)</span>
-                                <div class="grid grid-cols-2 gap-2">
-                                    <div><input type="number" step="0.1" id="alertaMinInput" value="2" placeholder="Mín" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-center text-xs bg-white"></div>
-                                    <div><input type="number" step="0.1" id="alertaMaxInput" value="8" placeholder="Máx" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-center text-xs bg-white"></div>
-                                </div>
-                            </div>
-
-                            <div class="space-y-1 pt-1">
-                                <span class="text-[10px] font-bold text-slate-700 uppercase">Umidade (%)</span>
-                                <div class="grid grid-cols-2 gap-2">
-                                    <div><input type="number" step="0.1" id="alertaHumMinInput" value="" placeholder="Mín" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-center text-xs bg-white"></div>
-                                    <div><input type="number" step="0.1" id="alertaHumMaxInput" value="" placeholder="Máx" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-center text-xs bg-white"></div>
-                                </div>
-                            </div>
-
-                            <div class="pt-1">
-                                <button id="btnSalvarLimites" class="w-full bg-slate-700 hover:bg-slate-800 text-white font-bold py-1.5 px-3 rounded-md text-[11px] transition flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
-                                    <i class="fa-solid fa-floppy-disk"></i> Salvar Limites no Relatório
-                                </button>
-                            </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-2">Início</label>
+                        <div class="flex gap-2">
+                            <input type="date" id="relDataInicio" value="${dataInicioDefault}" max="${hoje}" class="w-2/3 px-4 py-3 bg-white border border-slate-100 rounded-2xl font-bold text-slate-800 text-xs">
+                            <input type="time" id="relHoraInicio" value="00:00" class="w-1/3 px-2 py-3 bg-white border border-slate-100 rounded-2xl font-bold text-slate-800 text-xs">
                         </div>
                     </div>
-
-                    <!-- Coluna 2: Período Final + Configurações e Botão Gerar -->
-                    <div class="space-y-4 flex flex-col justify-between">
-                        <div class="bg-slate-50/70 p-4 rounded-lg border border-slate-200/80 space-y-3">
-                            <span class="block font-bold text-blue-900 uppercase tracking-wide text-[11px]">
-                                <i class="fa-solid fa-hourglass-end mr-1 text-blue-600"></i> Fim do Relatório
-                            </span>
-                            <div>
-                                <label class="block font-semibold text-slate-600 mb-1 text-[11px]">Data Final</label>
-                                <input type="date" id="dataFimFiltro" value="${dataAtualPadrao}" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
-                            </div>
-                            <div>
-                                <label class="block font-semibold text-slate-600 mb-1 text-[11px]">Horário Final</label>
-                                <input type="time" id="horaFimFiltro" value="" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
-                            </div>
-                        </div>
-
-                        <div class="space-y-3 bg-slate-50/50 p-4 rounded-lg border border-slate-200">
-                            <div>
-                                <label class="block font-bold text-slate-700 uppercase mb-1">Tipo de Relatório</label>
-                                <select id="relatorioTipo" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white font-medium">
-                                    <option value="Geral de Monitoramento">Monitoramento Geral</option>
-                                    <option value="Manutenção Corretiva / Preventiva">Manutenção (Preventiva/Corretiva)</option>
-                                    <option value="Auditoria e Conformidade">Auditoria e Conformidade</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block font-bold text-slate-700 uppercase mb-1">Técnico Responsável</label>
-                                <input type="text" id="relatorioResponsavel" placeholder="Nome do técnico" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white">
-                            </div>
-                            <div>
-                                <button id="btnGerarRelatorio" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-lg shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
-                                    <i class="fa-solid fa-magnifying-glass-chart"></i> Gerar Relatório
-                                </button>
-                            </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase mb-2">Fim</label>
+                        <div class="flex gap-2">
+                            <input type="date" id="relDataFim" value="${hoje}" max="${hoje}" class="w-2/3 px-4 py-3 bg-white border border-slate-100 rounded-2xl font-bold text-slate-800 text-xs">
+                            <input type="time" id="relHoraFim" value="23:59" class="w-1/3 px-2 py-3 bg-white border border-slate-100 rounded-2xl font-bold text-slate-800 text-xs">
                         </div>
                     </div>
-
-                    <!-- Coluna 3: MAPA INTERATIVO -->
-                    <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 flex flex-col justify-between h-full min-h-[340px]">
-                        <div class="flex justify-between items-center mb-2">
-                            <span class="block font-bold text-blue-900 uppercase tracking-wide text-[11px]">
-                                <i class="fa-solid fa-map-location-dot mr-1 text-blue-600"></i> Rota / Localizações no Período
-                            </span>
-                            <span id="mapaContador" class="text-[10px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-medium">0 pontos</span>
-                        </div>
-                        <div id="mapaRelatorio" class="w-full flex-1 rounded-lg border border-slate-300 z-0 min-h-[260px] bg-slate-100 flex items-center justify-center text-slate-400 text-xs text-center p-2">
-                            <span><i class="fa-solid fa-map text-base block mb-1"></i> O mapa será exibido após gerar o relatório com um equipamento selecionado.</span>
-                        </div>
-                    </div>
-
-                    <div class="md:col-span-3">
-                        <label class="block font-bold text-slate-700 uppercase mb-1 text-xs">Observações / Laudo Técnico</label>
-                        <textarea id="relatorioObservacoes" rows="2" placeholder="Insira considerações finais, laudos ou detalhes adicionais..." class="w-full px-3 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 text-xs"></textarea>
+                    <div class="md:col-span-2">
+                        <button id="btnFiltrarRelatorio" class="w-full py-4 bg-blue-600 text-white font-bold rounded-2xl text-[10px] uppercase shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition"><i class="fa-solid fa-magnifying-glass mr-2"></i> Processar Auditoria</button>
                     </div>
                 </div>
             </div>
 
-            <!-- PRÉ-VISUALIZAÇÃO DA FOLHA DE IMPRESSÃO / PDF -->
-            <div id="areaImpressao" class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 space-y-6">
-                
-                <table class="w-full border-collapse border border-slate-900 mb-4 text-center">
-                    <tbody>
-                        <tr>
-                            <td class="border border-slate-900 p-4 w-1/6 font-extrabold bg-slate-100 text-base">4MALL</td>
-                            <td class="border border-slate-900 p-0">
-                                <table class="w-full border-collapse">
-                                    <thead>
-                                        <tr class="bg-slate-100 border-b border-slate-900">
-                                            <th class="border-r border-slate-900 p-2 text-xs font-bold">Unidade / Rota</th>
-                                            <th class="border-r border-slate-900 p-2 text-xs font-bold">Motorista</th>
-                                            <th class="p-2 text-xs font-bold">Equipamento (MAC)</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr>
-                                            <td id="infoRota" class="border-r border-slate-900 p-2 text-xs font-medium">Não atribuída</td>
-                                            <td id="infoMotorista" class="border-r border-slate-900 p-2 text-xs font-medium">Não atribuído</td>
-                                            <td id="infoMac" class="p-2 text-xs font-bold text-blue-600">--</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td colspan="2" class="border border-slate-900 p-0">
-                                <table class="w-full border-collapse text-center">
-                                    <thead>
-                                        <tr class="bg-slate-100 border-b border-slate-900">
-                                            <th class="border-r border-slate-900 p-2 text-xs font-bold w-1/2">Início do Período Filtrado</th>
-                                            <th class="p-2 text-xs font-bold w-1/2">Fim do Período Filtrado</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr>
-                                            <td id="dataInicio" class="border-r border-slate-900 p-2 text-xs">--</td>
-                                            <td id="dataFim" class="p-2 text-xs">--</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <div class="bg-slate-300 text-slate-900 px-3 py-1 font-bold text-xs border border-slate-900 border-b-0 uppercase tracking-wider text-center">
-                    Dados Estatísticos do Equipamento no Período
+            <!-- BLOCO 2: RASTREABILIDADE E IDENTIFICAÇÃO -->
+            <div id="blocoTecnico" class="hidden bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm animate-slideUp space-y-8">
+                <div>
+                    <h4 class="text-[10px] font-bold text-slate-400 uppercase mb-4 tracking-[0.2em] flex items-center"><i class="fa-solid fa-microchip text-blue-600 mr-2"></i> Identificação do Ativo</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                        <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100"><p class="text-[8px] font-bold text-slate-400 uppercase">Tipo de Ativo</p><p id="tecTipo" class="text-xs font-bold text-slate-800 mt-1">--</p></div>
+                        <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100"><p class="text-[8px] font-bold text-slate-400 uppercase">Etiqueta</p><p id="tecNome" class="text-xs font-bold text-slate-800 mt-1">--</p></div>
+                        <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100"><p class="text-[8px] font-bold text-slate-400 uppercase">Nº de Série</p><p id="tecSerie" class="text-xs font-bold text-slate-800 mt-1">--</p></div>
+                        <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100"><p class="text-[8px] font-bold text-slate-400 uppercase">Setor</p><p id="tecSetor" class="text-xs font-bold text-blue-600 mt-1 uppercase">--</p></div>
+                    </div>
                 </div>
-                <table class="w-full border-collapse border border-slate-900 mb-6 text-center text-xs">
-                    <thead>
-                        <tr class="bg-slate-100 border-b border-slate-900">
-                            <th class="border border-slate-900 p-2">Parâmetro</th>
-                            <th class="border border-slate-900 p-2">Maior</th>
-                            <th class="border border-slate-900 p-2">Menor</th>
-                            <th class="border border-slate-900 p-2">Alerta Mín.</th>
-                            <th class="border border-slate-900 p-2">Alerta Máx.</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td class="border border-slate-900 p-2 font-bold bg-slate-50">Temperatura Interna</td>
-                            <td id="maiorTemp" class="border border-slate-900 p-2">--</td>
-                            <td id="menorTemp" class="border border-slate-900 p-2">--</td>
-                            <td id="displayAlertaMin" class="border border-slate-900 p-2 font-bold text-blue-700">2 °C</td>
-                            <td id="displayAlertaMax" class="border border-slate-900 p-2 font-bold text-blue-700">8 °C</td>
-                        </tr>
-                        <tr>
-                            <td class="border border-slate-900 p-2 font-bold bg-slate-50">Umidade Interna</td>
-                            <td id="maiorHum" class="border border-slate-900 p-2">--</td>
-                            <td id="menorHum" class="border border-slate-900 p-2">--</td>
-                            <td id="displayAlertaHumMin" class="border border-slate-900 p-2 font-bold text-blue-700">--</td>
-                            <td id="displayAlertaHumMax" class="border border-slate-900 p-2 font-bold text-blue-700">--</td>
-                        </tr>
-                    </tbody>
-                </table>
 
-                <div class="bg-slate-300 text-slate-900 px-3 py-1 font-bold text-xs border border-slate-900 border-b-0 uppercase tracking-wider text-center">
-                    Registros Coletados
+                <div>
+                    <h4 class="text-[10px] font-bold text-slate-400 uppercase mb-4 tracking-[0.2em] flex items-center"><i class="fa-solid fa-certificate text-blue-600 mr-2"></i> Rastreabilidade de Calibração</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                        <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100"><p class="text-[8px] font-bold text-slate-400 uppercase">Certificado Ativo</p><p id="tecCert" class="text-xs font-bold text-slate-800 mt-1">--</p><p id="tecVenc" class="text-[9px] font-bold text-blue-600 mt-0.5">Venc: --</p></div>
+                        <div class="bg-emerald-50/30 p-4 rounded-2xl border border-emerald-100"><p class="text-[8px] font-bold text-emerald-600 uppercase">Padrão 01</p><p id="tecP1Nome" class="text-xs font-bold text-slate-800 mt-1 truncate">--</p><p id="tecP1Cert" class="text-[9px] font-bold text-slate-500 mt-0.5">Cert: --</p></div>
+                        <div class="bg-emerald-50/30 p-4 rounded-2xl border border-emerald-100"><p class="text-[8px] font-bold text-emerald-600 uppercase">Padrão 02</p><p id="tecP2Nome" class="text-xs font-bold text-slate-800 mt-1 truncate">--</p><p id="tecP2Cert" class="text-[9px] font-bold text-slate-500 mt-0.5">Cert: --</p></div>
+                        <div class="bg-emerald-50/30 p-4 rounded-2xl border border-emerald-100"><p class="text-[8px] font-bold text-emerald-600 uppercase">Padrão 03</p><p id="tecP3Nome" class="text-xs font-bold text-slate-800 mt-1 truncate">--</p><p id="tecP3Cert" class="text-[9px] font-bold text-slate-500 mt-0.5">Cert: --</p></div>
+                    </div>
                 </div>
-                <div id="loadingTabela" class="p-6 text-center text-blue-600 text-xs border border-slate-900 bg-white">
-                    <i class="fa-solid fa-triangle-exclamation mr-2"></i> Selecione um equipamento/tag acima e clique em "Gerar Relatório"...
+            </div>
+
+            <!-- TABELA DE REGISTROS -->
+            <div class="bg-slate-25 rounded-[2.5rem] shadow-sm border border-slate-100 overflow-hidden">
+                <div class="p-8 border-b border-slate-100 flex justify-between items-center bg-slate-50/30">
+                    <h4 class="text-xs font-bold text-slate-400 uppercase tracking-widest">Logs de Monitoramento</h4>
+                    <div class="flex items-center gap-4">
+                        <span id="rangeAlarme" class="text-[10px] font-bold text-slate-400 uppercase bg-white px-3 py-1 rounded-full border border-slate-100 shadow-sm">Range: --</span>
+                        <span id="contadorRegistros" class="px-3 py-1 bg-white border border-slate-200 rounded-full text-[10px] font-bold text-slate-500 shadow-sm">0 Pontos</span>
+                    </div>
                 </div>
                 <div class="overflow-x-auto">
-                    <table id="tabelaDados" class="w-full border-collapse border border-slate-900 text-xs hidden">
+                    <table class="w-full text-left border-collapse text-xs">
                         <thead>
-                            <tr class="bg-slate-100 border-b border-slate-900">
-                                <th class="border border-slate-900 p-2 text-left w-1/4">Data / Hora</th>
-                                <th class="border border-slate-900 p-2 text-center w-1/6">Temp. ºC</th>
-                                <th class="border border-slate-900 p-2 text-center w-1/6">Umidade %</th>
-                                <th class="border border-slate-900 p-2 text-center w-1/6">Status</th>
-                                <th class="border border-slate-900 p-2 text-left w-1/6">Justificativa</th>
-                                <th class="border border-slate-900 p-2 text-left w-1/6">Justificado Por</th>
+                            <tr class="bg-blue-600 text-white font-bold uppercase text-[8px] tracking-widest">
+                                <th class="p-5 pl-8 border-b border-blue-700">Data / Hora</th>
+                                <th class="p-5 border-b border-blue-700">Temperatura</th>
+                                <th class="p-5 border-b border-blue-700 text-center">Umidade</th>
+                                <th class="p-5 border-b border-blue-700 text-center">Status</th>
+                                <th class="p-5 border-b border-blue-700 text-center">Justificativa</th>
+                                <th class="p-5 border-b border-blue-700 text-center">Responsável</th>
+                                <th class="p-5 border-b border-blue-700 text-center">Data/Hora Conferência</th>
+                                <th class="p-5 pr-8 border-b border-blue-700 text-center">Conferência ANVISA</th>
                             </tr>
                         </thead>
-                        <tbody id="tbodyHistorico">
-                            <!-- Preenchido via JS -->
+                        <tbody id="tabelaRelatorioCorpo" class="divide-y divide-slate-100 text-slate-600 font-medium bg-white">
+                            <tr><td colspan="8" class="p-20 text-center text-slate-300 italic uppercase text-[10px]">Aguardando processamento...</td></tr>
                         </tbody>
                     </table>
                 </div>
-
-                <div class="pt-4">
-                    <span class="block text-slate-400 uppercase font-bold text-[10px] mb-1">Observações / Laudo Registrado:</span>
-                    <p id="previewObs" class="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg min-h-[50px] border border-slate-100 italic">Nenhuma observação informada.</p>
-                </div>
-
-                <div class="pt-8 grid grid-cols-2 gap-8 text-center text-xs mt-12">
-                    <div class="border-t border-slate-400 pt-2">
-                        <p class="font-bold text-slate-700">Assinatura do Técnico Responsável</p>
-                        <p id="assinaturaTecnico" class="text-slate-500 text-[11px]">-</p>
-                    </div>
-                    <div class="border-t border-slate-400 pt-2">
-                        <p class="font-bold text-slate-700">Gestão / Coordenação</p>
-                    </div>
-                </div>
             </div>
+
+            <!-- OPÇÕES RÁPIDAS DE JUSTIFICATIVA (DATALIST) PADRÃO CAP / ANVISA -->
+            <datalist id="listaOpcoesJustificativa">
+                <option value="AC-01 - Abertura Prolongada de Porta"></option>
+                <option value="AC-02 - Ciclo de Degelo Automático / Programado"></option>
+                <option value="AC-03 - Abastecimento / Carga de Insumos (Reposição)"></option>
+                <option value="AC-04 - Queda de Energia / Interrupção Elétrica"></option>
+                <option value="AC-05 - Manutenção Preventiva / Corretiva ou Calibração"></option>
+                <option value="AC-06 - Oscilação Térmica do Compressor / Termostato"></option>
+                <option value="AC-07 - Acondicionamento Prévio Fora de Faixa"></option>
+                <option value="AC-08 - Outros (Ocorrência Manual / Descritiva)"></option>
+            </datalist>
         </div>
     `;
 
-    const selectEquipamento = document.getElementById('relatorioEquipamento');
     let dadosCache = [];
-    let mapaInstancia = null;
-    let camadaMarkers = null;
 
-    async function garantirLeafletCarregado() {
-        if (window.L) return window.L;
-        return new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-            script.onload = () => resolve(window.L);
-            script.onerror = reject;
-            document.head.appendChild(script);
-        });
-    }
-
-    async function obterRotaNasRuas(pontos) {
-        if (pontos.length < 2) return [];
-        let pontosRota = pontos;
-        if (pontos.length > 50) {
-            const passo = Math.ceil(pontos.length / 45);
-            pontosRota = pontos.filter((_, idx) => idx === 0 || idx === pontos.length - 1 || idx % passo === 0);
-        }
-        const coordsStr = pontosRota.map(p => `${p.lonVal},${p.latVal}`).join(';');
-        const url = `https://router.project-osrm.org/route/v1/driving/${coordsStr}?overview=full&geometries=geojson`;
+    async function carregarListaEConfig() {
         try {
-            const response = await fetch(url);
-            const data = await response.json();
-            if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
-                return data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+            const [eqs, config] = await Promise.all([DataService.buscarPainelCompleto(), DataService.buscarConfigAlarmes()]);
+            if (config) configAlarme = config;
+            const select = document.getElementById('selectRelatorioMac');
+            if (select) {
+                const unidadesUnicas = [...new Set(eqs.map(e => e.unidade_nome || 'Sem Unidade'))].sort();
+                let options = '<option value="">Selecione um ativo...</option>' +
+                '<option value="TODOS" class="font-black text-blue-600 bg-blue-50">-- TODOS OS ATIVOS --</option>';
+
+                unidadesUnicas.forEach(uniNome => {
+                    const eqsDaUni = eqs.filter(e => (e.unidade_nome || 'Sem Unidade') === uniNome);
+                    options += `<optgroup label="${uniNome}">`;
+                    eqsDaUni.forEach(e => {
+                        const label = `${e.tipo || 'ATIVO'} - ${e.nome_exibicao} (SÉRIE: ${e.numero_serie || 'N/I'})`;
+                        options += `<option value="${e.mac}" ${e.mac === macPreSelecionado ? 'selected' : ''}>${label}</option>`;
+                    });
+                    options += `</optgroup>`;
+                });
+
+                select.innerHTML = options;
             }
-        } catch (e) {}
-        return pontos.map(p => [p.latVal, p.lonVal]);
+            if (macPreSelecionado) setTimeout(() => processarFiltro(), 500);
+        } catch (e) { console.error(e); }
     }
 
-    async function atualizarMapaComCoordenadas(dados) {
-        const L = await garantirLeafletCarregado();
-        const containerMapa = document.getElementById('mapaRelatorio');
-        if (mapaInstancia) {
-            mapaInstancia.remove();
-            mapaInstancia = null;
-            camadaMarkers = null;
-        }
-        containerMapa.innerHTML = `<div id="mapaDivReal" class="w-full h-full rounded-lg min-h-[260px]"></div>`;
+    function renderizarLinhaTabela(d, min, max) {
+        const t = Number(d.temp || 0);
+        const h = Number(d.hum || 0);
+        const isAlert = t < min || t > max;
+        const modeloEquip = d.eq_modelo || eqAtual?.modelo;
+        const temUmidade = modeloEquip !== 'T SONDA' && modeloEquip !== 'Padrão Sonda';
 
-        const pontosComCoordenadas = dados.map(d => {
-            const lat = d.location?.lat ?? d.lat;
-            const lon = d.location?.lon ?? d.location?.lng ?? d.lon ?? d.lng;
-            return { ...d, latVal: lat, lonVal: lon };
-        }).filter(d => d.latVal != null && d.lonVal != null && !isNaN(d.latVal) && !isNaN(d.lonVal));
+        const identify = d.eq_nome ? `<br><span class="text-[8px] text-blue-500 font-black uppercase">${d.eq_nome}</span>` : '';
 
-        document.getElementById('mapaContador').innerText = `${pontosComCoordenadas.length} pontos com GPS`;
+        const tempHtml = `<span class="font-bold ${isAlert ? 'text-red-600' : 'text-slate-800'} text-[11px]">${t.toFixed(1)}°C</span>`;
+        const humHtml = temUmidade
+            ? `<span class="font-bold text-slate-800 text-[11px]">${h.toFixed(1)}% HR</span>`
+            : `<span class="text-slate-300 text-[10px] font-bold">—</span>`;
 
-        if (pontosComCoordenadas.length === 0) {
-            containerMapa.innerHTML = `<div class="text-slate-500 text-xs text-center p-4"><i class="fa-solid fa-triangle-exclamation text-amber-500 text-base block mb-1"></i> Nenhum registro com dados de GPS encontrado neste período.</div>`;
-            return;
-        }
+        // CAIXA DE TEXTO DE JUSTIFICATIVA COM CAIXA CINZA UNIFORME, TEXTO PRETO E BOTÃO DE VISUALIZAÇÃO (OLHO)
+        const justificativaInput = isAlert
+            ? `<div class="relative flex items-center gap-1 max-w-[230px]">
+                   <input type="text" list="listaOpcoesJustificativa" value="${String(d.justificativa || '').replace(/"/g, '&quot;')}" maxlength="150" placeholder="Escolher ou digitar motivo..." class="input-justificativa-rel px-3 py-1.5 bg-slate-100 border border-slate-300 rounded-xl text-[10px] font-black text-black outline-none focus:ring-2 focus:ring-blue-500/20 w-full text-center cursor-pointer" data-id="${d.id || ''}">
+                   <button type="button" class="btn-ver-obs text-blue-500 hover:text-blue-700 text-[11px] px-1 ${d.justificativa ? '' : 'hidden'}" data-obs="${String(d.justificativa || '').replace(/"/g, '&quot;')}" title="Visualizar observação completa"><i class="fa-solid fa-eye"></i></button>
+                   <button type="button" class="btn-limpar-just text-red-400 hover:text-red-600 text-[10px] px-1" data-id="${d.id || ''}" title="Apagar justificativa"><i class="fa-solid fa-trash"></i></button>
+               </div>`
+            : `<span class="text-slate-300 text-[10px] italic">Conforme</span>${d.conferido ? `<button type="button" class="btn-limpar-check text-red-400 hover:text-red-600 text-[10px] px-1 ml-1" data-id="${d.id || ''}" title="Remover conferência"><i class="fa-solid fa-trash"></i></button>` : ''}`;
 
-        const primeiraCoord = [pontosComCoordenadas[0].latVal, pontosComCoordenadas[0].lonVal];
-        mapaInstancia = L.map('mapaDivReal').setView(primeiraCoord, 13);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(mapaInstancia);
-        camadaMarkers = L.layerGroup().addTo(mapaInstancia);
+        const responsavelDisplay = `<span id="respUser_${d.id || ''}" class="text-[10px] font-bold text-slate-700 uppercase">${d.conferido_por || d.justificativa_usuario || '--'}</span>`;
 
-        pontosComCoordenadas.forEach((d, index) => {
-            const latLng = [d.latVal, d.lonVal];
-            const numeroSequencial = index + 1;
-            const corFundo = index === 0 ? '#10b981' : (index === pontosComCoordenadas.length - 1 ? '#ef4444' : '#2563eb');
-            const iconeCustom = L.divIcon({
-                className: 'custom-div-icon-num',
-                html: `<div style="background-color: ${corFundo}; color: white; width: 22px; height: 22px; border-radius: 50%; border: 2px solid white; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold;">${numeroSequencial}</div>`,
-                iconSize: [22, 22],
-                iconAnchor: [11, 11]
-            });
-            const marker = L.marker(latLng, { icon: iconeCustom });
-            camadaMarkers.addLayer(marker);
-        });
+        const dtConfStr = d.conferido_ts ? new Date(Number(d.conferido_ts)).toLocaleString('pt-BR') : '';
+        const dataConfDisplay = `<span id="dtConf_${d.id || ''}" class="text-[10px] font-bold text-slate-500">${dtConfStr || '--'}</span>`;
 
-        if (pontosComCoordenadas.length > 1) {
-            const rotaRuasCoords = await obterRotaNasRuas(pontosComCoordenadas);
-            const polyline = L.polyline(rotaRuasCoords.length > 0 ? rotaRuasCoords : pontosComCoordenadas.map(d => [d.latVal, d.lonVal]), { color: '#2563eb', weight: 4.5 });
-            camadaMarkers.addLayer(polyline);
-            mapaInstancia.fitBounds(polyline.getBounds(), { padding: [30, 30] });
-        }
-        setTimeout(() => { if (mapaInstancia) mapaInstancia.invalidateSize(); }, 150);
-    }
+        // BOTÃO DE CONFERÊNCIA / CHECK (ÍCONE DIRETO LIMPO)
+        const uLogado = JSON.parse(localStorage.getItem('usuarioLogado') || sessionStorage.getItem('usuarioLogado') || '{}');
+        const isMaster = (uLogado.nivel || '').toLowerCase() === 'master';
 
-    function aplicarLimitesNaTela() {
-        const alertaMinVal = parseFloat(document.getElementById('alertaMinInput').value);
-        const alertaMaxVal = parseFloat(document.getElementById('alertaMaxInput').value);
-        const alertaHumMinVal = parseFloat(document.getElementById('alertaHumMinInput').value);
-        const alertaHumMaxVal = parseFloat(document.getElementById('alertaHumMaxInput').value);
-
-        document.getElementById('displayAlertaMin').innerText = !isNaN(alertaMinVal) ? `${alertaMinVal} °C` : '--';
-        document.getElementById('displayAlertaMax').innerText = !isNaN(alertaMaxVal) ? `${alertaMaxVal} °C` : '--';
-        document.getElementById('displayAlertaHumMin').innerText = !isNaN(alertaHumMinVal) ? `${alertaHumMinVal} %` : '--';
-        document.getElementById('displayAlertaHumMax').innerText = !isNaN(alertaHumMaxVal) ? `${alertaHumMaxVal} %` : '--';
-
-        if (dadosCache.length > 0) preencherTabelaEstatisticas(dadosCache);
-    }
-
-    try {
-        const qGroup = query(collectionGroup(dbLeituras, "historico"), orderBy("ts", "desc"), limit(150));
-        const snapGroup = await getDocs(qGroup);
-        const macsUnicos = new Set();
-        snapGroup.forEach(docSnap => {
-            const macId = docSnap.ref.parent.parent.id;
-            if (macId) macsUnicos.add(macId);
-        });
-
-        if (macsUnicos.size > 0) {
-            selectEquipamento.innerHTML = `<option value="">Selecione o Equipamento / Tag (MAC)...</option>`;
-            for (const macId of macsUnicos) {
-                let nomeEq = macId;
-                try {
-                    const macSnap = await getDoc(doc(dbLeituras, "leituras", macId));
-                    if (macSnap.exists()) {
-                        const data = macSnap.data();
-                        nomeEq = data.nome || data.nomeEquipamento || data.descricao || macId;
-                    }
-                } catch (e) {}
-                selectEquipamento.innerHTML += `<option value="${macId}">${nomeEq} (${macId})</option>`;
-            }
-            
-            // SELEÇÃO AUTOMÁTICA DO MAC PASSADO POR PARÂMETRO
-            if (macSelecionadoParam) {
-                selectEquipamento.value = macSelecionadoParam;
+        let conferenciaBtn = '';
+        if (d.conferido) {
+            if (isMaster) {
+                conferenciaBtn = `<button class="btn-check-alerta text-emerald-500 hover:text-emerald-700 transition cursor-pointer p-1 inline-flex items-center justify-center" data-id="${d.id || ''}" data-status="true" data-alert="${isAlert}" title="Conferido por ${d.conferido_por || 'Operador'} em ${dtConfStr} (Clique para alterar - Acesso Master)"><i class="fa-solid fa-circle-check text-2xl"></i></button>`;
+            } else {
+                conferenciaBtn = `<span class="text-emerald-600 p-1 inline-flex items-center justify-center cursor-not-allowed" title="Conferido em definitivo por ${d.conferido_por || 'Operador'} em ${dtConfStr}"><i class="fa-solid fa-lock text-xl"></i></span>`;
             }
         } else {
-            selectEquipamento.innerHTML = `<option value="">Nenhum equipamento encontrado no banco</option>`;
+            conferenciaBtn = `<button class="btn-check-alerta text-slate-300 hover:text-emerald-500 transition cursor-pointer p-1 inline-flex items-center justify-center" data-id="${d.id || ''}" data-status="false" data-alert="${isAlert}" title="Clique para conferir a leitura"><i class="fa-regular fa-square-check text-2xl"></i></button>`;
         }
-    } catch (err) {
-        selectEquipamento.innerHTML = `<option value="">Erro ao buscar equipamentos</option>`;
+
+        return `
+            <tr class="hover:bg-slate-50 transition">
+                <td class="p-5 pl-8 font-bold text-slate-800 text-[11px]">${new Date(Number(d.ts)).toLocaleString('pt-BR')}${identify}</td>
+                <td class="p-5">${tempHtml}</td>
+                <td class="p-5 text-center">${humHtml}</td>
+                <td class="p-5 text-center">
+                    <span class="px-2 py-0.5 rounded-lg ${isAlert ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600'} text-[9px] font-bold uppercase">
+                        ${isAlert ? 'Desvio' : 'OK'}
+                    </span>
+                </td>
+                <td class="p-5 text-center">${justificativaInput}</td>
+                <td class="p-5 text-center">${responsavelDisplay}</td>
+                <td class="p-5 text-center">${dataConfDisplay}</td>
+                <td class="p-5 pr-8 text-center" id="tdBtnCheck_${d.id || ''}">${conferenciaBtn}</td>
+            </tr>`;
     }
 
-    function preencherTabelaEstatisticas(dados) {
-        const tbodyEl = document.getElementById('tbodyHistorico');
-        tbodyEl.innerHTML = '';
-
-        const alertaMinVal = parseFloat(document.getElementById('alertaMinInput').value);
-        const alertaMaxVal = parseFloat(document.getElementById('alertaMaxInput').value);
-        const alertaHumMinVal = parseFloat(document.getElementById('alertaHumMinInput').value);
-        const alertaHumMaxVal = parseFloat(document.getElementById('alertaHumMaxInput').value);
-
-        const temperaturas = dados.map(d => d.temp).filter(t => t != null);
-        const maiorTemp = temperaturas.length > 0 ? Math.max(...temperaturas).toFixed(2) : '--';
-        const menorTemp = temperaturas.length > 0 ? Math.min(...temperaturas).toFixed(2) : '--';
-
-        const umidades = dados.map(d => d.hum).filter(h => h != null);
-        const maiorHum = umidades.length > 0 ? Math.max(...umidades).toFixed(2) : '--';
-        const menorHum = umidades.length > 0 ? Math.min(...umidades).toFixed(2) : '--';
-
-        document.getElementById('dataInicio').innerText = dados.length > 0 ? new Date(dados[dados.length - 1].ts).toLocaleString() : '--';
-        document.getElementById('dataFim').innerText = dados.length > 0 ? new Date(dados[0].ts).toLocaleString() : '--';
-
-        document.getElementById('maiorTemp').innerText = maiorTemp !== '--' ? `${maiorTemp} °C` : '--';
-        document.getElementById('menorTemp').innerText = menorTemp !== '--' ? `${menorTemp} °C` : '--';
-        document.getElementById('maiorHum').innerText = maiorHum !== '--' ? `${maiorHum} %` : '--';
-        document.getElementById('menorHum').innerText = menorHum !== '--' ? `${menorHum} %` : '--';
-
-        dados.forEach(d => {
-            const tempVal = d.temp != null ? parseFloat(d.temp) : null;
-            const humVal = d.hum != null ? parseFloat(d.hum) : null;
-            
-            let isAlerta = false;
-            if (!isNaN(alertaMinVal) && tempVal !== null && tempVal < alertaMinVal) isAlerta = true;
-            if (!isNaN(alertaMaxVal) && tempVal !== null && tempVal > alertaMaxVal) isAlerta = true;
-            if (!isNaN(alertaHumMinVal) && humVal !== null && humVal < alertaHumMinVal) isAlerta = true;
-            if (!isNaN(alertaHumMaxVal) && humVal !== null && humVal > alertaHumMaxVal) isAlerta = true;
-
-            tbodyEl.innerHTML += `
-                <tr style="border-bottom: 1px solid #000;">
-                    <td style="border: 1px solid #000; padding: 6px;">${new Date(d.ts).toLocaleString()}</td>
-                    <td style="border: 1px solid #000; padding: 6px; text-align: center;">${tempVal !== null ? tempVal.toFixed(2) : '--'}</td>
-                    <td style="border: 1px solid #000; padding: 6px; text-align: center;">${humVal !== null ? humVal.toFixed(2) : '--'}</td>
-                    <td style="border: 1px solid #000; padding: 6px; text-align: center; color: ${isAlerta ? 'red' : 'green'}; font-weight: bold;">${isAlerta ? 'Alerta' : 'Normal'}</td>
-                    <td style="border: 1px solid #000; padding: 6px;">${d.justificativa || '-'}</td>
-                    <td style="border: 1px solid #000; padding: 6px;">${d.justificadoPor || '-'}</td>
-                </tr>
-            `;
-        });
-    }
-
-    async function carregarDadosRelatorio() {
-        const macId = selectEquipamento.value;
-        const dataInicioStr = document.getElementById('dataInicioFiltro').value;
-        const horaInicioStr = document.getElementById('horaInicioFiltro').value;
-        const dataFimStr = document.getElementById('dataFimFiltro').value;
-        const horaFimStr = document.getElementById('horaFimFiltro').value;
-
-        if (!macId) {
-            alert('Por favor, selecione um equipamento.');
-            return;
-        }
-
-        let tsInicio = 0;
-        if (dataInicioStr) {
-            const hInicio = horaInicioStr ? horaInicioStr : '00:00';
-            tsInicio = new Date(`${dataInicioStr}T${hInicio}:00`).getTime();
-        }
-
-        let tsFim = Number.MAX_SAFE_INTEGER;
-        if (dataFimStr) {
-            const hFim = horaFimStr ? horaFimStr : '23:59';
-            tsFim = new Date(`${dataFimStr}T${hFim}:59`).getTime();
-        }
-
-        document.getElementById('loadingTabela').innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Carregando registros do Firebase...`;
-        document.getElementById('loadingTabela').classList.remove('hidden');
-        document.getElementById('tabelaDados').classList.add('hidden');
+    async function processarFiltro() {
+        const mac = document.getElementById('selectRelatorioMac').value;
+        if (!mac) { ToastComponent.show("Selecione um dispositivo", "warning"); return; }
+        const dataInicioVal = document.getElementById('relDataInicio').value;
+        const dataFimVal = document.getElementById('relDataFim').value;
+        const hojeStr = new Date().toISOString().slice(0, 10);
+        if (dataFimVal > hojeStr) { ToastComponent.show("Data final não pode ser no futuro", "warning"); return; }
+        if (dataInicioVal > dataFimVal) { ToastComponent.show("Data de início deve ser anterior à data final", "warning"); return; }
+        const tsInicio = new Date(`${dataInicioVal}T${document.getElementById('relHoraInicio').value}:00`).getTime();
+        const tsFim = new Date(`${document.getElementById('relDataFim').value}T${document.getElementById('relHoraFim').value}:59`).getTime();
+        const tbody = document.getElementById('tabelaRelatorioCorpo');
+        tbody.innerHTML = `<tr><td colspan="4" class="p-20 text-center animate-pulse font-bold text-slate-400 uppercase text-[10px]">Sincronizando auditoria...</td></tr>`;
 
         try {
-            const histRef = collection(dbLeituras, "leituras", macId, "historico");
-            const q = query(histRef, orderBy("ts", "desc"), limit(500));
-            const querySnapshot = await getDocs(q);
+            if (mac === 'TODOS') {
+                modoTodos = true;
+                eqAtual = null;
+                document.getElementById('blocoTecnico').classList.add('hidden');
+                document.getElementById('rangeAlarme').innerText = 'Range: Múltiplos';
 
-            dadosCache = [];
-            querySnapshot.forEach(docSnap => {
-                const d = docSnap.data();
-                if (d.ts && d.ts >= tsInicio && d.ts <= tsFim) {
-                    dadosCache.push(d);
+                const eqs = await DataService.buscarPainelCompleto();
+                ToastComponent.show(`Processando ${eqs.length} ativos...`, "info");
+
+                const promessas = eqs.map(async (e) => {
+                    const historico = await DataService.buscarHistoricoPeriodo(e.mac, tsInicio, tsFim);
+                    return historico.map(h => ({
+                        ...h,
+                        eq_nome: e.nome,
+                        eq_tipo: e.tipo,
+                        eq_modelo: e.modelo,
+                        eq_serie: e.numero_serie,
+                        eq_unidade: e.unidade_nome,
+                        eq_setor: e.setor_nome,
+                        eq_min: e.range_especifico ? Number(e.range_especifico.temp_min) : configAlarme.temp_min,
+                        eq_max: e.range_especifico ? Number(e.range_especifico.temp_max) : configAlarme.temp_max
+                    }));
+                });
+
+                const resultados = await Promise.all(promessas);
+                dadosCache = resultados.flat().sort((a, b) => b.ts - a.ts);
+
+                const limitados = dadosCache.slice(0, 5000);
+                tbody.innerHTML = limitados.map(d => renderizarLinhaTabela(d, d.eq_min, d.eq_max)).join('');
+                if (dadosCache.length > 500) {
+                    tbody.innerHTML += `<tr><td colspan="8" class="p-4 text-center bg-slate-50 text-slate-400 font-bold text-[9px] uppercase italic">Visualização limitada aos últimos 500 pontos. O Excel conterá todos os registros.</td></tr>`;
                 }
-            });
-
-            if (dadosCache.length === 0) {
-                document.getElementById('loadingTabela').innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-2"></i> Nenhum registro encontrado para o período selecionado.`;
-                document.getElementById('tabelaDados').classList.add('hidden');
             } else {
-                document.getElementById('loadingTabela').classList.add('hidden');
-                document.getElementById('tabelaDados').classList.remove('hidden');
-                preencherTabelaEstatisticas(dadosCache);
-                atualizarMapaComCoordenadas(dadosCache);
-            }
+                modoTodos = false;
+                eqAtual = await DataService.buscarEquipamento(mac);
+                if (eqAtual) {
+                    document.getElementById('blocoTecnico').classList.remove('hidden');
+                    document.getElementById('tecTipo').innerText = eqAtual.tipo || 'NÃO INFORMADO';
+                    document.getElementById('tecNome').innerText = eqAtual.nome || 'SEM NOME';
+                    document.getElementById('tecSerie').innerText = eqAtual.numero_serie || 'SEM SÉRIE';
+                    document.getElementById('tecSetor').innerText = eqAtual.setor_nome || 'GERAL';
+                    document.getElementById('tecCert').innerText = eqAtual.numero_certificado || 'NÃO CADASTRADO';
+                    document.getElementById('tecVenc').innerText = eqAtual.data_venc_cal ? `Venc: ${new Date(eqAtual.data_venc_cal).toLocaleDateString('pt-BR')}` : 'Venc: PENDENTE';
+                    document.getElementById('tecP1Nome').innerText = eqAtual.padrao_1_tipo || '--';
+                    document.getElementById('tecP1Cert').innerText = `Cert: ${eqAtual.padrao_1_cert || '--'}`;
+                    document.getElementById('tecP2Nome').innerText = eqAtual.padrao_2_tipo || '--';
+                    document.getElementById('tecP2Cert').innerText = `Cert: ${eqAtual.padrao_2_cert || '--'}`;
+                    document.getElementById('tecP3Nome').innerText = eqAtual.padrao_3_tipo || '--';
+                    document.getElementById('tecP3Cert').innerText = `Cert: ${eqAtual.padrao_3_cert || '--'}`;
+                }
 
-            const macSnap = await getDoc(doc(dbLeituras, "leituras", macId));
-            if (macSnap.exists()) {
-                const info = macSnap.data();
-                document.getElementById('infoRota').innerText = info.rota || info.unidade || 'Não atribuída';
-                document.getElementById('infoMotorista').innerText = info.motorista || info.responsavel || 'Não atribuído';
-                document.getElementById('infoMac').innerText = macId;
-            } else {
-                document.getElementById('infoRota').innerText = 'Não atribuída';
-                document.getElementById('infoMotorista').innerText = 'Não atribuído';
-                document.getElementById('infoMac').innerText = macId;
-            }
+                dadosCache = await DataService.buscarHistoricoPeriodo(mac, tsInicio, tsFim);
+                const limitadosUnico = dadosCache.slice(0, 10000);
+                const minEfetivo = eqAtual.range_especifico ? Number(eqAtual.range_especifico.temp_min) : configAlarme.temp_min;
+                const maxEfetivo = eqAtual.range_especifico ? Number(eqAtual.range_especifico.temp_max) : configAlarme.temp_max;
+                document.getElementById('rangeAlarme').innerText = `Range: ${minEfetivo.toFixed(1)}° a ${maxEfetivo.toFixed(1)}°`;
 
-        } catch (error) {
-            console.error("Erro ao carregar dados do relatório:", error);
-            document.getElementById('loadingTabela').innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-2 text-red-500"></i> Erro ao carregar dados do Firebase.`;
-        }
+                tbody.innerHTML = limitadosUnico.map(d => renderizarLinhaTabela(d, minEfetivo, maxEfetivo)).join('');
+
+                if (dadosCache.length > 1000) {
+                    tbody.innerHTML += `<tr><td colspan="8" class="p-4 text-center bg-slate-50 text-slate-400 font-bold text-[9px] uppercase italic">Exibindo os últimos 1.000 pontos. O Excel/CSV conterá o histórico completo.</td></tr>`;
+                }
+            }
+            document.getElementById('contadorRegistros').innerText = `${dadosCache.length} Pontos`;
+            atrelarEventosJustificativa();
+        } catch (error) { console.error(error); }
     }
 
-    document.getElementById('btnGerarRelatorio').addEventListener('click', carregarDadosRelatorio);
-    document.getElementById('btnAtualizarDados').addEventListener('click', carregarDadosRelatorio);
-    document.getElementById('btnSalvarLimites').addEventListener('click', aplicarLimitesNaTela);
+    function atrelarEventosJustificativa() {
+        const uLogado = JSON.parse(localStorage.getItem('usuarioLogado') || sessionStorage.getItem('usuarioLogado') || '{}');
+        const nomeUsuario = uLogado.nome || 'Usuário';
+        const isMaster = (uLogado.nivel || '').toLowerCase() === 'master';
 
-    document.getElementById('relatorioResponsavel').addEventListener('input', (e) => {
-        const val = e.target.value.trim();
-        document.getElementById('assinaturaTecnico').innerText = val !== '' ? val : '-';
+        // EVENTO DE JUSTIFICATIVA (TEXTO)
+        document.querySelectorAll('.input-justificativa-rel').forEach(input => {
+            input.onfocus = (e) => {
+                e.target.dataset.prevValue = e.target.value;
+            };
+
+            input.oninput = (e) => {
+                const val = e.target.value;
+                const tooltip = e.target.parentElement.querySelector('.tooltip-obs');
+                if (tooltip) {
+                    if (val.trim()) {
+                        tooltip.innerText = val;
+                        tooltip.classList.remove('hidden');
+                        tooltip.classList.add('group-hover:block');
+                    } else {
+                        tooltip.classList.add('hidden');
+                        tooltip.classList.remove('group-hover:block');
+                    }
+                }
+            };
+
+            input.onchange = async (e) => {
+                const id = e.target.dataset.id;
+                let novaJustificativa = e.target.value.trim();
+                if (novaJustificativa.toUpperCase().startsWith('AC-08')) {
+                    const prev = e.target.dataset.prevValue || '';
+                    // Modal customizado com cinza neutro padrão
+                    const overlay = document.createElement('div');
+                    overlay.className = 'fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn';
+                    overlay.innerHTML = `
+                      <div class="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-md overflow-hidden animate-fadeIn">
+                        <div class="bg-[#00a4a6] text-white px-8 py-5 flex justify-between items-center border-b border-[#008a8c]">
+                            <h3 class="font-bold text-sm uppercase tracking-widest text-white">Justificativa AC-08 — Ocorrência Manual</h3>
+                        </div>
+                        <div class="p-8 space-y-5">
+                            <textarea id="ac08txt" maxlength="150" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-800 outline-none focus:ring-4 focus:ring-[#00a4a6]/20 h-28 resize-none transition-all" style="white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; word-break: break-word; overflow-x: hidden; overflow-y: auto;" placeholder="Descreva a ocorrência (máx. 150 caracteres)"></textarea>
+                            <div class="flex justify-end gap-3 pt-4 border-t border-slate-100">
+                              <button id="ac08cancel" class="px-6 py-2.5 text-slate-400 font-bold uppercase text-[10px] cursor-pointer hover:text-slate-800">Cancelar</button>
+                              <button id="ac08save" class="px-8 py-2.5 bg-[#00a4a6] text-white font-bold rounded-xl uppercase text-[10px] shadow-lg shadow-[#00a4a6]/20 hover:bg-[#008a8c] transition cursor-pointer">Salvar</button>
+                            </div>
+                        </div>
+                      </div>`;
+                    document.body.appendChild(overlay);
+                    const ta = overlay.querySelector('#ac08txt');
+                    ta.value = (e.target.dataset.prevValue || e.target.value || '').replace(/^AC-08\s*-\s*/i, '').trim();
+                    ta.focus();
+                    const close = async (save) => {
+                        if (save) {
+                            const desc = ta.value.trim();
+                            if (!desc) {
+                                return close(false);
+                            }
+                            novaJustificativa = ('AC-08 - ' + desc).slice(0, 150);
+                            e.target.value = novaJustificativa;
+                            e.target.dataset.prevValue = novaJustificativa;
+                            const id = e.target.dataset.id;
+                            if (id) {
+                                const respNome = novaJustificativa ? nomeUsuario : null;
+                                await DataService.salvarJustificativaHistorico(id, novaJustificativa, respNome);
+                                const item = dadosCache.find(x => String(x.id) === String(id));
+                                if (item) { item.justificativa = novaJustificativa; item.justificativa_usuario = respNome; }
+                                const respSpan = document.getElementById(`respUser_${id}`);
+                                if (respSpan) respSpan.innerText = respNome || '--';
+                                ToastComponent.show("Justificativa e Responsável salvos!", "success");
+                            }
+                            const containerInput = e.target.closest('div.relative');
+                            if (containerInput) {
+                                let eyeBtn = containerInput.querySelector('.btn-ver-obs');
+                                if (novaJustificativa) {
+                                    if (!eyeBtn) {
+                                        eyeBtn = document.createElement('button');
+                                        eyeBtn.type = 'button';
+                                        eyeBtn.className = 'btn-ver-obs text-blue-500 hover:text-blue-700 text-[11px] px-1';
+                                        eyeBtn.title = 'Visualizar observação completa';
+                                        eyeBtn.innerHTML = '<i class="fa-solid fa-eye"></i>';
+                                        const trashBtn = containerInput.querySelector('.btn-limpar-just');
+                                        if (trashBtn) containerInput.insertBefore(eyeBtn, trashBtn);
+                                    }
+                                    eyeBtn.dataset.obs = novaJustificativa;
+                                    eyeBtn.classList.remove('hidden');
+                                } else if (eyeBtn) {
+                                    eyeBtn.classList.add('hidden');
+                                }
+                            }
+                        } else {
+                            e.target.value = prev;
+                            e.target.dataset.prevValue = prev;
+                            const tooltip = e.target.parentElement.querySelector('.tooltip-obs');
+                            if (tooltip) {
+                                if (prev.trim()) {
+                                    tooltip.innerText = prev;
+                                    tooltip.classList.remove('hidden');
+                                    tooltip.classList.add('group-hover:block');
+                                } else {
+                                    tooltip.innerText = '';
+                                    tooltip.classList.add('hidden');
+                                    tooltip.classList.remove('group-hover:block');
+                                }
+                            }
+                        }
+                        overlay.remove();
+                    };
+                    overlay.querySelector('#ac08save').onclick = () => close(true);
+                    overlay.querySelector('#ac08cancel').onclick = () => close(false);
+                    overlay.addEventListener('click', (ev) => { if (ev.target === overlay) close(false); });
+                    // Evita continuar síncrono
+                    return;
+                }
+                if (id) {
+                    const respNome = novaJustificativa ? nomeUsuario : null;
+                    await DataService.salvarJustificativaHistorico(id, novaJustificativa, respNome);
+                    const item = dadosCache.find(x => String(x.id) === String(id));
+                    if (item) {
+                        item.justificativa = novaJustificativa;
+                        item.justificativa_usuario = respNome;
+                    }
+                    const respSpan = document.getElementById(`respUser_${id}`);
+                    if (respSpan) {
+                        respSpan.innerText = respNome || '--';
+                    }
+
+                    // Atualização instantânea do botão de olho na linha da tabela sem F5
+                    const containerInput = e.target.closest('div.relative');
+                    if (containerInput) {
+                        let eyeBtn = containerInput.querySelector('.btn-ver-obs');
+                        if (novaJustificativa) {
+                            if (!eyeBtn) {
+                                eyeBtn = document.createElement('button');
+                                eyeBtn.type = 'button';
+                                eyeBtn.className = 'btn-ver-obs text-blue-500 hover:text-blue-700 text-[11px] px-1';
+                                eyeBtn.title = 'Visualizar observação completa';
+                                eyeBtn.innerHTML = '<i class="fa-solid fa-eye"></i>';
+                                const trashBtn = containerInput.querySelector('.btn-limpar-just');
+                                if (trashBtn) containerInput.insertBefore(eyeBtn, trashBtn);
+                            }
+                            eyeBtn.dataset.obs = novaJustificativa;
+                            eyeBtn.classList.remove('hidden');
+                        } else if (eyeBtn) {
+                            eyeBtn.classList.add('hidden');
+                        }
+                    }
+
+                    ToastComponent.show("Justificativa e Responsável salvos!", "success");
+                }
+            };
+        });
+
+        document.querySelectorAll('.btn-ver-obs').forEach(btn => {
+            btn.onclick = (e) => {
+                const obsText = btn.dataset.obs || '';
+                const overlay = document.createElement('div');
+                overlay.className = 'fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn';
+                overlay.innerHTML = `
+                  <div class="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-md overflow-hidden animate-fadeIn">
+                    <div class="bg-[#00a4a6] text-white px-8 py-5 flex justify-between items-center border-b border-[#008a8c]">
+                        <h3 class="font-bold text-sm uppercase tracking-widest text-white">VISUALIZAÇÃO AC-08 — OCORRÊNCIA MANUAL</h3>
+                        <button type="button" id="closeObsModal" class="text-white hover:text-white/80 cursor-pointer"><i class="fa-solid fa-xmark text-lg"></i></button>
+                    </div>
+                    <div class="p-8 space-y-6">
+                        <div class="w-full px-4 py-4 bg-slate-100 border border-slate-200 rounded-2xl font-bold text-slate-800 text-xs min-h-[100px] max-h-48 overflow-y-auto" style="white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; word-break: break-word; overflow-x: hidden;">${obsText.replace(/</g, '&lt;')}</div>
+                        <div class="flex justify-end pt-2 border-t border-slate-100">
+                          <button type="button" id="btnVoltarObs" class="px-8 py-2.5 bg-[#00a4a6] hover:bg-[#008a8c] text-white font-bold rounded-xl uppercase text-[10px] shadow-lg shadow-[#00a4a6]/20 transition cursor-pointer">VOLTAR</button>
+                        </div>
+                    </div>
+                  </div>`;
+                document.body.appendChild(overlay);
+
+                const fechar = () => overlay.remove();
+                overlay.querySelector('#closeObsModal').onclick = fechar;
+                overlay.querySelector('#btnVoltarObs').onclick = fechar;
+                overlay.addEventListener('click', (ev) => { if (ev.target === overlay) fechar(); });
+            };
+        });
+
+        document.querySelectorAll('.btn-limpar-just').forEach(btn => {
+            btn.onclick = async (e) => {
+                const id = btn.dataset.id;
+                if (!id) return;
+                const inputEl = document.querySelector(`.input-justificativa-rel[data-id="${id}"]`);
+                if (inputEl) inputEl.value = '';
+                try {
+                    await DataService.salvarJustificativaHistorico(id, '', null);
+                    const item = dadosCache.find(x => String(x.id) === String(id));
+                    if (item) { item.justificativa = ''; item.justificativa_usuario = null; }
+                    const respSpan = document.getElementById(`respUser_${id}`);
+                    if (respSpan) respSpan.innerText = '--';
+                    ToastComponent.show("Justificativa removida", "success");
+                } catch (err) { console.error(err); ToastComponent.show("Erro ao remover justificativa", "error"); }
+            };
+        }); // (ANVISA - REGRA DE JUSTIFICATIVA OBRIGATÓRIA EM ALERTAS)
+        document.querySelectorAll('.btn-limpar-check').forEach(btn => {
+            btn.onclick = async (e) => {
+                const id = btn.dataset.id;
+                if (!id) return;
+                const uLogado = JSON.parse(localStorage.getItem('usuarioLogado') || sessionStorage.getItem('usuarioLogado') || '{}');
+                const isMaster = (uLogado.nivel || '').toLowerCase() === 'master';
+                if (!isMaster) { ToastComponent.show("Apenas Master pode remover conferência.", "warning"); return; }
+                try {
+                    await DataService.salvarConferenciaHistorico(id, false, null);
+                    const item = dadosCache.find(x => String(x.id) === String(id));
+                    if (item) { item.conferido = false; item.conferido_por = null; item.conferido_ts = null; }
+                    const respSpan = document.getElementById(`respUser_${id}`);
+                    if (respSpan) respSpan.innerText = '--';
+                    const dtSpan = document.getElementById(`dtConf_${id}`);
+                    if (dtSpan) dtSpan.innerText = '--';
+                    const checkBtn = document.querySelector(`.btn-check-alerta[data-id="${id}"]`);
+                    if (checkBtn) {
+                        checkBtn.className = "btn-check-alerta text-slate-300 hover:text-emerald-500 transition cursor-pointer p-1 inline-flex items-center justify-center";
+                        checkBtn.innerHTML = '<i class="fa-regular fa-square-check text-2xl"></i>';
+                        checkBtn.dataset.status = "false";
+                    }
+                    btn.remove();
+                    ToastComponent.show("Conferência removida", "success");
+                } catch (err) { console.error(err); ToastComponent.show("Erro ao remover conferência", "error"); }
+            };
+        });
+
+        document.querySelectorAll('.btn-check-alerta').forEach(btn => {
+            btn.onclick = async (e) => {
+                const id = btn.dataset.id;
+                const statusAtual = btn.dataset.status === 'true';
+                const isDesvioRow = btn.dataset.alert === 'true';
+                const item = dadosCache.find(x => String(x.id) === String(id));
+
+                // REGRA 1: Se for temperatura em Desvio/Alerta e NÃO tiver justificativa, bloqueia!
+                if (!statusAtual && isDesvioRow && (!item || !item.justificativa || !item.justificativa.trim())) {
+                    ToastComponent.show("Preencha a Justificativa do Desvio antes de marcar a conferência!", "warning");
+                    const inputEl = document.querySelector(`.input-justificativa-rel[data-id="${id}"]`);
+                    if (inputEl) inputEl.focus();
+                    return;
+                }
+
+                // REGRA 2: Se já estiver conferido e o usuário NÃO for Master, bloqueia a remoção!
+                if (statusAtual && !isMaster) {
+                    ToastComponent.show("Uma conferência gravada só pode ser alterada pelo usuário Master.", "warning");
+                    return;
+                }
+
+                const novoStatus = !statusAtual;
+                if (id) {
+                    await DataService.salvarConferenciaHistorico(id, novoStatus, nomeUsuario);
+                    const agoraTs = Date.now();
+                    const agoraStr = new Date(agoraTs).toLocaleString('pt-BR');
+
+                    if (item) {
+                        item.conferido = novoStatus;
+                        item.conferido_por = novoStatus ? nomeUsuario : null;
+                        item.conferido_ts = novoStatus ? agoraTs : null;
+                    }
+
+                    // Atualiza dinamicamente as colunas de Responsável e Data na linha da tabela na hora
+                    const respSpan = document.getElementById(`respUser_${id}`);
+                    const dtSpan = document.getElementById(`dtConf_${id}`);
+
+                    if (respSpan) respSpan.innerText = novoStatus ? nomeUsuario : '--';
+                    if (dtSpan) dtSpan.innerText = novoStatus ? agoraStr : '--';
+
+                    ToastComponent.show(
+                        novoStatus ? `Conferência gravada por ${nomeUsuario} às ${new Date(agoraTs).toLocaleTimeString('pt-BR')}!` : "Conferência alterada pelo Master",
+                        novoStatus ? "success" : "info"
+                    );
+
+                    // Atualiza o Ícone / Botão na tela instantaneamente sem F5
+                    const tdBtnCheck = document.getElementById(`tdBtnCheck_${id}`);
+                    if (tdBtnCheck) {
+                        if (novoStatus) {
+                            if (isMaster) {
+                                tdBtnCheck.innerHTML = `<button type="button" class="btn-check-alerta text-emerald-500 hover:text-emerald-700 transition cursor-pointer p-1 inline-flex items-center justify-center" data-id="${id}" data-status="true" data-alert="${isDesvioRow}" title="Conferido por ${nomeUsuario} em ${agoraStr} (Clique para alterar - Acesso Master)"><i class="fa-solid fa-circle-check text-2xl"></i></button>`;
+                            } else {
+                                tdBtnCheck.innerHTML = `<span class="text-emerald-600 p-1 inline-flex items-center justify-center cursor-not-allowed" title="Conferido em definitivo por ${nomeUsuario} em ${agoraStr}"><i class="fa-solid fa-lock text-xl"></i></span>`;
+                            }
+                        } else {
+                            tdBtnCheck.innerHTML = `<button type="button" class="btn-check-alerta text-slate-300 hover:text-emerald-500 transition cursor-pointer p-1 inline-flex items-center justify-center" data-id="${id}" data-status="false" data-alert="${isDesvioRow}" title="Clique para conferir a leitura"><i class="fa-regular fa-square-check text-2xl"></i></button>`;
+                        }
+
+                        // Re-anexa TODOS os eventos da tabela para capturar o novo botão
+                        atrelarEventosJustificativa();
+                    }
+                }
+            };
+        });
+    }
+
+    document.getElementById('btnFiltrarRelatorio').onclick = processarFiltro;
+    document.getElementById('selectRelatorioMac').onchange = () => {
+        if (document.getElementById('selectRelatorioMac').value) {
+            processarFiltro();
+        }
+    };
+
+    // EVENTOS DE BOTOES RAPIDOS DE PERIODO (12H, 24H, 48H, 7D, 15D, 30D)
+    document.querySelectorAll('.btn-periodo-rel').forEach(btn => {
+        btn.onclick = () => {
+            const horas = parseInt(btn.dataset.h);
+            const agora = new Date();
+            const inicio = new Date(agora.getTime() - (horas * 60 * 60 * 1000));
+
+            const fmtData = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+            const fmtHora = (dt) => `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+
+            document.getElementById('relDataInicio').value = fmtData(inicio);
+            document.getElementById('relHoraInicio').value = fmtHora(inicio);
+            document.getElementById('relDataFim').value = fmtData(agora);
+            document.getElementById('relHoraFim').value = fmtHora(agora);
+
+            // Destaca o botão ativo
+            document.querySelectorAll('.btn-periodo-rel').forEach(b => b.className = 'btn-periodo-rel px-3 py-1.5 text-[9px] font-bold text-slate-400 hover:bg-slate-50 rounded-lg transition');
+            btn.className = 'btn-periodo-rel px-3 py-1.5 text-[9px] font-bold bg-blue-600 text-white rounded-lg transition shadow-md';
+
+            // Dispara a busca se já tiver um equipamento selecionado
+            if (document.getElementById('selectRelatorioMac').value) {
+                processarFiltro();
+            }
+        };
     });
 
-    document.getElementById('relatorioObservacoes').addEventListener('input', (e) => {
-        const val = e.target.value.trim();
-        document.getElementById('previewObs').innerText = val !== '' ? val : 'Nenhuma observação informada.';
-    });
+    document.getElementById('btnImprimirREQ').onclick = () => {
+        if (modoTodos) { ToastComponent.show("O formulário Tracker CT é gerado para 1 ativo por vez.", "info"); return; }
+        abrirModalREQ00326();
+    };
 
-    document.getElementById('btnImprimirRelatorio').addEventListener('click', () => {
-        window.print();
-    });
-
-    document.getElementById('btnExportarExcel').addEventListener('click', () => {
-        if (dadosCache.length === 0) {
-            alert('Não há dados para exportar. Gere o relatório primeiro.');
+    function abrirModalREQ00326() {
+        const uLogado = JSON.parse(localStorage.getItem('usuarioLogado') || sessionStorage.getItem('usuarioLogado') || '{}');
+        const macSel = eqAtual?.mac || document.getElementById('selectRelatorioMac')?.value;
+        if (!macSel || macSel === 'TODOS') {
+            ToastComponent.show("Selecione 1 equipamento específico para gerar o Tracker CT.", "warning");
             return;
         }
-        let csvContent = "data:text/csv;charset=utf-8,Data/Hora;Temperatura (C);Umidade (%);Status;Justificativa;Justificado Por\n";
+
+        const existingModal = document.getElementById('modalReqModalWrapper');
+        if (existingModal) existingModal.remove();
+
+        const agora = new Date();
+        const mesAtual = agora.getMonth() + 1; // 1 a 12
+        const anoAtual = agora.getFullYear();
+
+        const mesesNomes = [
+            "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+            "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+        ];
+
+        const optionsMeses = mesesNomes.map((m, idx) => {
+            const num = idx + 1;
+            return `<option value="${num}" ${num === mesAtual ? 'selected' : ''}>${m} (${String(num).padStart(2,'0')})</option>`;
+        }).join('');
+
+        const anos = [anoAtual, anoAtual - 1, anoAtual - 2];
+        const optionsAnos = anos.map(a => `<option value="${a}">${a}</option>`).join('');
+
+        const wrapper = document.createElement('div');
+        wrapper.id = 'modalReqModalWrapper';
+        wrapper.innerHTML = `
+            <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
+                <div class="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-md overflow-hidden border border-slate-100">
+                    <div class="bg-slate-800 text-white px-8 py-5 flex justify-between items-center border-b border-slate-700">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 bg-[#00a4a6] text-white rounded-2xl flex items-center justify-center font-black text-lg shadow">
+                                <i class="fa-solid fa-clock-rotate-left"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-sm text-slate-100 uppercase tracking-wider">Seleção de Mês/Ano de Auditoria</h3>
+                                <p class="text-[9px] text-emerald-400 font-bold uppercase tracking-widest mt-0.5">Configuração de Período e Turnos</p>
+                            </div>
+                        </div>
+                        <button id="closeReqModal" class="text-slate-400 hover:text-white transition cursor-pointer p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
+                    </div>
+
+                    <div class="p-8 space-y-6">
+                        <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-1">
+                            <p class="text-[9px] font-bold text-slate-400 uppercase">Equipamento Selecionado:</p>
+                            <p class="text-xs font-black text-slate-800 uppercase">${eqAtual?.nome || 'Equipamento'} (${eqAtual?.numero_serie || macSel})</p>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-2">Mês de Referência</label>
+                                <select id="reqSelectMes" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-800 text-xs outline-none focus:ring-2 focus:ring-[#00a4a6]/20 cursor-pointer">
+                                    ${optionsMeses}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-2">Ano</label>
+                                <select id="reqSelectAno" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-800 text-xs outline-none focus:ring-2 focus:ring-[#00a4a6]/20 cursor-pointer">
+                                    ${optionsAnos}
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- CONFIGURAÇÃO CUSTOMIZADA DOS HORÁRIOS DOS 3 TURNOS -->
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-2">Horários Programados dos 3 Turnos</label>
+                            <div class="grid grid-cols-3 gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                                <div class="text-center">
+                                    <span class="block text-[8px] font-bold text-slate-400 uppercase mb-1">1º Turno</span>
+                                    <input type="time" id="reqTimeT1" value="07:00" disabled class="w-full px-2 py-1.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 text-center outline-none cursor-not-allowed opacity-60">
+                                </div>
+                                <div class="text-center">
+                                    <span class="block text-[8px] font-bold text-slate-400 uppercase mb-1">2º Turno</span>
+                                    <input type="time" id="reqTimeT2" value="15:00" disabled class="w-full px-2 py-1.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 text-center outline-none cursor-not-allowed opacity-60">
+                                </div>
+                                <div class="text-center">
+                                    <span class="block text-[8px] font-bold text-slate-400 uppercase mb-1">3º Turno</span>
+                                    <input type="time" id="reqTimeT3" value="23:00" disabled class="w-full px-2 py-1.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 text-center outline-none cursor-not-allowed opacity-60">
+                                </div>
+                            </div>
+                        </div>
+
+                        <p class="text-[9px] font-semibold text-slate-400 italic text-center">
+                            * O laudo processará os 31 dias nos horários de turno configurados acima.
+                        </p>
+                    </div>
+
+                    <div class="bg-slate-50 px-8 py-5 flex justify-between items-center border-t border-slate-200">
+                        <button type="button" id="btnAssinarMesCap" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl uppercase text-[10px] shadow-lg transition cursor-pointer flex items-center gap-2">
+                            <i class="fa-solid fa-signature"></i> ✍️ Assinar Mês
+                        </button>
+                        <div class="flex gap-3">
+                            <button id="btnCancelReqModal" class="px-6 py-2.5 text-slate-500 font-bold uppercase text-[10px] cursor-pointer">Sair</button>
+                            <button id="btnConfirmReqModal" class="px-8 py-2.5 bg-slate-800 hover:bg-black text-white font-black rounded-xl uppercase text-[10px] shadow-lg transition cursor-pointer flex items-center gap-2">
+                                <i class="fa-solid fa-print text-[#00a4a6]"></i> TRACKER CT
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(wrapper);
+
+        const fecharModal = () => wrapper.remove();
+        document.getElementById('closeReqModal').onclick = fecharModal;
+        document.getElementById('btnCancelReqModal').onclick = fecharModal;
+
+        document.getElementById('btnAssinarMesCap').onclick = async () => {
+            const nivel = (uLogado.nivel || uLogado.permissao || '').toLowerCase();
+            if (nivel !== 'master' && nivel !== 'coordenador' && nivel !== 'supervisor') {
+                ToastComponent.show("Apenas Supervisores, Coordenadores ou Master podem assinar o laudo.", "warning");
+                return;
+            }
+            if (nivel === 'analista') {
+                ToastComponent.show("Analistas não podem assinar o laudo CAP.", "warning");
+                return;
+            }
+
+            if (!uLogado.assinatura_url) {
+                ToastComponent.show("Cadastre sua Assinatura Digital no seu Perfil antes de assinar o laudo.", "warning");
+                return;
+            }
+
+            const mVal = String(document.getElementById('reqSelectMes').value).padStart(2, '0');
+            const aVal = document.getElementById('reqSelectAno').value;
+            const mesAnoStr = `${mVal}/${aVal}`;
+
+            try {
+                const existente = await DataService.buscarAssinaturaMensal(macSel, mesAnoStr);
+                if (existente) {
+                    ToastComponent.show(`Este mês já foi assinado por ${existente.user_nome}. Não é possível assinar novamente.`, "warning");
+                    return;
+                }
+            } catch (e) { console.error(e); }
+
+            // Verificar desvios sem tratativa
+            try {
+                const dtInicioMes = new Date(Number(aVal), Number(mVal) - 1, 1, 0, 0, 0).getTime();
+                const dtFimMes = new Date(Number(aVal), Number(mVal), 0, 23, 59, 59, 999).getTime();
+                const dadosMes = await DataService.buscarHistoricoPeriodo(macSel, dtInicioMes, dtFimMes);
+                const temDesvioSemTratativa = (dadosMes || []).some(d => {
+                    const t = Number(d.temp);
+                    const isDesvio = !isNaN(t) && (t < 15 || t > 25);
+                    const just = String(d.justificativa || '').trim();
+                    return isDesvio && (!just || just === '--' || just === 'Sem justificativa');
+                });
+                if (temDesvioSemTratativa) {
+                    ToastComponent.show("Existem desvios sem tratativa. Resolva todos antes de assinar.", "warning");
+                    return;
+                }
+            } catch (e) { console.error(e); }
+
+            if (!confirm(`Deseja assinar o laudo de ${mesAnoStr} para este equipamento como Coordenador Técnico?`)) return;
+
+            try {
+                const signPayload = {
+                    mac: macSel,
+                    mes_ano: mesAnoStr,
+                    user_id: uLogado.id,
+                    user_nome: uLogado.nome,
+                    user_cargo: uLogado.cargo || 'Coordenador Técnico',
+                    user_setor: uLogado.setor || 'Qualidade',
+                    assinatura_url: uLogado.assinatura_url,
+                    signed_at: Date.now()
+                };
+
+                await DataService.salvarAssinaturaMensal(signPayload);
+                ToastComponent.show(`Laudo de ${mesAnoStr} assinado com sucesso!`, "success");
+            } catch (err) {
+                console.error(err);
+                ToastComponent.show("Erro ao salvar assinatura mensal.", "error");
+            }
+        };
+
+        document.getElementById('btnConfirmReqModal').onclick = async () => {
+            // Abre a janela em branco IMEDIATAMENTE no clique (síncrono) para evitar bloqueio de popup do navegador
+            const newWin = window.open('about:blank', '_blank');
+            if (newWin) {
+                newWin.document.write('<html><head><title>Gerando TRACKER CT...</title></head><body style="font-family: Arial; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background: #f8fafc; color: #0f172a;"><h3>Gerando relatório TRACKER CT, aguarde um instante...</h3></body></html>');
+                newWin.document.close();
+            }
+
+            try {
+                const mVal = String(document.getElementById('reqSelectMes').value).padStart(2, '0');
+                const aVal = document.getElementById('reqSelectAno').value;
+                const mesAnoStr = `${mVal}/${aVal}`;
+
+                const str1 = document.getElementById('reqTimeT1')?.value || '07:00';
+                const str2 = document.getElementById('reqTimeT2')?.value || '15:00';
+                const str3 = document.getElementById('reqTimeT3')?.value || '23:00';
+
+                const h1 = parseInt(str1.split(':')[0], 10) || 7;
+                const h2 = parseInt(str2.split(':')[0], 10) || 15;
+                const h3 = parseInt(str3.split(':')[0], 10) || 23;
+
+                const horaiosTurnos = { h1, h2, h3, str1, str2, str3 };
+
+                const dtInicioMes = new Date(Number(aVal), Number(mVal) - 1, 1, 0, 0, 0).getTime();
+                const dtFimMes = new Date(Number(aVal), Number(mVal), 0, 23, 59, 59).getTime();
+
+                fecharModal();
+                ToastComponent.show(`Buscando histórico de ${mesAnoStr}...`, "info");
+
+                const dadosMes = await DataService.buscarHistoricoPeriodo(macSel, dtInicioMes, dtFimMes);
+                await PDFGenerator.gerarRelatorioREQ00326(macSel, dadosMes, configAlarme, mesAnoStr, horaiosTurnos, newWin);
+            } catch (err) {
+                console.error("Erro ao gerar TRACKER CT:", err);
+                ToastComponent.show("Erro ao gerar relatório TRACKER CT", "error");
+                if (newWin && !newWin.closed) {
+                    newWin.document.open();
+                    newWin.document.write('<html><head><title>Erro</title></head><body style="font-family: Arial; text-align: center; padding-top: 50px;"><h3>Erro ao gerar relatório. Verifique o console.</h3></body></html>');
+                    newWin.document.close();
+                }
+            }
+        };
+    }
+
+    document.getElementById('btnImprimirPDF').onclick = () => {
+        if (modoTodos) { ToastComponent.show("A impressão está disponível apenas para um ativo por vez.", "info"); return; }
+        if (!eqAtual || dadosCache.length === 0) { ToastComponent.show("Processe a auditoria primeiro", "warning"); return; }
+        PDFGenerator.gerarRelatorio(eqAtual.mac, dadosCache, configAlarme, 'imprimir');
+    };
+
+    document.getElementById('btnExportarExcel').onclick = () => {
+        if (!dadosCache || dadosCache.length === 0) {
+            ToastComponent.show("Não há dados para exportar", "warning");
+            return;
+        }
+
+        let csvContent = "Unidade;Setor;Local de Instalacao;Tipo;Modelo;Etiqueta (Nome);Serie;Data/Hora;Temperatura;Umidade;Status;Justificativa;Responsavel pela Justificativa;Conferido;Conferido Por;Data Conferencia\n";
+
         dadosCache.forEach(d => {
-            const dataHora = new Date(d.ts).toLocaleString();
-            const temp = d.temp != null ? d.temp : '';
-            const hum = d.hum != null ? d.hum : '';
-            const status = 'Normal';
-            const just = d.justificativa || '';
-            const justPor = d.justificadoPor || '';
-            csvContent += `"${dataHora}";"${temp}";"${hum}";"${status}";"${just}";"${justPor}"\n`;
+            const dataHora = new Date(Number(d.ts)).toLocaleString('pt-BR');
+            const temp = Number(d.temp || 0).toFixed(1).replace('.', ',');
+            const hum = Number(d.hum || 0).toFixed(1).replace('.', ',');
+
+            const unidade = d.eq_unidade || eqAtual?.unidade_nome || "---";
+            const setor = d.eq_setor || eqAtual?.setor_nome || "---";
+            const localInst = d.eq_local_instalacao || eqAtual?.local_instalacao || "---";
+            const tipo = d.eq_tipo || eqAtual?.tipo || "---";
+            const modelo = d.eq_modelo || eqAtual?.modelo || "---";
+            const etiqueta = d.eq_nome || eqAtual?.nome || "---";
+            const serie = d.eq_serie || eqAtual?.numero_serie || "---";
+            const min = d.eq_min || (eqAtual?.range_especifico ? Number(eqAtual.range_especifico.temp_min) : configAlarme.temp_min);
+            const max = d.eq_max || (eqAtual?.range_especifico ? Number(eqAtual.range_especifico.temp_max) : configAlarme.temp_max);
+
+            const isAlert = Number(d.temp) < min || Number(d.temp) > max;
+            const status = isAlert ? "DESVIO" : "OK";
+            const justificativa = (d.justificativa || (isAlert ? "Sem justificativa" : "OK")).replace(/;/g, ',');
+            const respUser = (d.justificativa_usuario || (isAlert ? "N/A" : "OK")).replace(/;/g, ',');
+            const confStatus = d.conferido ? "CONFERIDO" : (isAlert ? "PENDENTE" : "OK");
+            const confPor = (d.conferido_por || "---").replace(/;/g, ',');
+            const confData = d.conferido_ts ? new Date(Number(d.conferido_ts)).toLocaleString('pt-BR') : "---";
+
+            const isFixo = modelo === 'T SONDA' || modelo === 'Padrão Sonda';
+            const humVal = isFixo ? '---' : `${hum}%`;
+
+            csvContent += `${unidade};${setor};${localInst};${tipo};${modelo};${etiqueta};${serie};${dataHora};${temp};${humVal};${status};${justificativa};${respUser};${confStatus};${confPor};${confData}\n`;
         });
-        const encodedUri = encodeURI(csvContent);
+
+        const blob = new Blob(["\ufeff" + csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
-        link.setAttribute("href", encodedUri);
-        link.setAttribute("download", `relatorio_${selectEquipamento.value}_${new Date().toISOString().split('T')[0]}.csv`);
+        const dataSim = new Date().toLocaleDateString('pt-BR').replace(/\//g, '.');
+        const nomeArquivo = modoTodos ? `Relatorio_Geral_Auditoria_${dataSim}.csv` : `Exportacao_${eqAtual?.nome || 'Ativo'}_${dataSim}.csv`;
+
+        link.setAttribute("href", url);
+        link.setAttribute("download", nomeArquivo.replace(/\s+/g, '_'));
+        link.style.visibility = 'hidden';
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-    });
 
-    // AUTO-GERAR SE JÁ HOUVER UM MAC SELECIONADO NA ENTRADA
-    if (macSelecionadoParam) {
-        setTimeout(() => {
-            carregarDadosRelatorio();
-        }, 500);
-    }
+        ToastComponent.show("CSV gerado com sucesso!", "success");
+    };
+
+    await carregarListaEConfig();
 }

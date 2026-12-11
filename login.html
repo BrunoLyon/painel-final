@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Acesso ao Painel - 4mall Solutions</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='28' fill='%2300a4a6'/><text x='50%' y='55%' dominant-baseline='central' text-anchor='middle' font-family='Arial, sans-serif' font-weight='900' font-size='68' fill='%23ffffff'>4</text></svg>">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#e0fafa',
+                            100: '#b3f2f2',
+                            500: '#00a4a6',
+                            600: '#008a8c',
+                            700: '#006d6f'
+                        },
+                        blue: {
+                            50: '#e0fafa',
+                            100: '#b3f2f2',
+                            600: '#00a4a6',
+                            700: '#008a8c'
+                        },
+                        slate: {
+                            25: '#f1f4f5',
+                            50: '#dee4e6',
+                            100: '#cfd8da',
+                            200: '#b0bec5'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'Arial', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+</head>
+<body class="bg-slate-50 font-sans antialiased h-screen overflow-hidden">
+    <!-- TELA DE LOGIN PREMIUM (IDENTICA À PRINCIPAL) -->
+    <div id="loginContainer" class="flex items-center justify-center h-screen w-screen bg-slate-50 px-4">
+        <div class="bg-white p-10 rounded-[2.5rem] shadow-2xl border border-slate-200 w-full max-w-md animate-fadeIn">
+            <div class="text-center mb-10">
+                <img src="./LOGO TOP BAR.png" alt="4mall" class="h-16 mx-auto mb-6 object-contain">
+                <h2 class="text-2xl font-black text-slate-800 tracking-tight">Acesso ao Painel</h2>
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mt-2">Monitoramento e rastreio de ativos 2026</p>
+                <div class="mt-4 pt-4 border-t border-slate-50">
+                    <a href="https://zxyghzzyoisatlcjonoc.supabase.co/storage/v1/object/public/downloads/Gateway_4Mall_V3.5_.apk" download class="inline-flex items-center gap-2 px-4 py-2 bg-slate-50 hover:bg-slate-100 text-blue-600 rounded-xl text-[10px] font-black uppercase tracking-widest transition border border-blue-50/50">
+                        <i class="fa-solid fa-circle-arrow-down text-sm"></i> Baixar APK Oficial
+                    </a>
+                </div>
+            </div>
+
+            <form id="loginForm" class="space-y-6">
+                <div>
+                    <label class="block text-[10px] font-black text-slate-500 uppercase mb-2 ml-1">E-mail Corporativo</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-envelope absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 text-xs"></i>
+                        <input type="email" id="loginEmail" required class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-100 rounded-2xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-blue-600/20 transition-all" placeholder="ex: seu@email.com">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-slate-500 uppercase mb-2 ml-1">Senha de Acesso</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 text-xs"></i>
+                        <input type="password" id="loginSenha" required class="w-full pl-10 pr-12 py-3 bg-slate-50 border border-slate-100 rounded-2xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-blue-600/20 transition-all" placeholder="••••••••">
+                        <button type="button" id="btnToggleSenha" class="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 transition-colors">
+                            <i id="iconeOlho" class="fa-solid fa-eye text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+                <button type="submit" id="btnLogin" class="w-full py-4 bg-blue-600 text-white font-black rounded-2xl uppercase tracking-widest shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all flex items-center justify-center gap-2 group cursor-pointer">
+                    <span>Entrar no Sistema</span>
+                    <i class="fa-solid fa-arrow-right group-hover:translate-x-1 transition-transform"></i>
+                </button>
+            </form>
+
+            <div id="loginErro" class="hidden mt-6 p-4 bg-red-50 border border-red-100 text-red-600 text-xs font-bold rounded-2xl text-center animate-bounce">
+                E-mail ou senha incorretos.
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { LoginService } from './js/services/loginService.js';
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const loginForm = document.getElementById('loginForm');
+            const errDiv = document.getElementById('loginErro');
+            const loginSenha = document.getElementById('loginSenha');
+            const btnToggleSenha = document.getElementById('btnToggleSenha');
+            const iconeOlho = document.getElementById('iconeOlho');
+
+            if (btnToggleSenha && loginSenha && iconeOlho) {
+                btnToggleSenha.addEventListener('click', () => {
+                    if (loginSenha.type === 'password') {
+                        loginSenha.type = 'text';
+                        iconeOlho.classList.replace('fa-eye', 'fa-eye-slash');
+                    } else {
+                        loginSenha.type = 'password';
+                        iconeOlho.classList.replace('fa-eye-slash', 'fa-eye');
+                    }
+                });
+            }
+
+            if (loginForm) {
+                loginForm.onsubmit = async (e) => {
+                    e.preventDefault();
+                    const btn = document.getElementById('btnLogin');
+                    const email = document.getElementById('loginEmail').value.trim();
+                    const senha = loginSenha.value.trim();
+                    if (errDiv) errDiv.classList.add('hidden');
+
+                    if (!email || !senha) {
+                        if (errDiv) { errDiv.innerText = "Preencha e-mail e senha!"; errDiv.classList.remove('hidden'); }
+                        return;
+                    }
+
+                    try {
+                        btn.disabled = true;
+                        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Autenticando...';
+                        await LoginService.logar(email, senha);
+
+                        const urlParams = new URLSearchParams(window.location.search);
+                        const redirect = urlParams.get('redirect') || 'index.html';
+                        window.location.href = redirect;
+                    } catch (err) {
+                        console.error("Erro Login Supabase:", err);
+                        if (errDiv) {
+                            errDiv.innerText = "E-mail ou senha incorretos.";
+                            errDiv.classList.remove('hidden');
+                        }
+                    } finally {
+                        btn.disabled = false;
+                        btn.innerHTML = '<span>Entrar no Sistema</span><i class="fa-solid fa-arrow-right"></i>';
+                    }
+                };
+            }
+        });
+    </script>
+</body>
+</html>

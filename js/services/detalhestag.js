@@ -30,7 +30,7 @@ export async function renderUsuariosView(containerId) {
                     <h3 class="text-lg font-bold text-slate-800 flex items-center">
                         <i class="fa-solid fa-users text-blue-600 mr-2"></i> Gerenciamento de Usuários
                     </h3>
-                    <p class="text-xs text-slate-500 mt-1">Visualize e controle os acessos cadastrados no Firestore.</p>
+                    <p class="text-xs text-slate-500 mt-1">Gerenciamento de credenciais e permissões de acesso ao sistema.</p>
                 </div>
                 ${isAdmin ? `
                 <button id="btnNovoUsuario" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded-lg text-xs transition flex items-center shadow-sm cursor-pointer">
