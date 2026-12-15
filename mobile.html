@@ -259,7 +259,7 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
     });
     window.scrollTo(0, 0);
   }
-  function ordemOnline(a,b){var sa=statusDe(a),sb=statusDe(b);if(sa.online!==sb.online)return sa.online?-1:1;return sa.alarmado===sb.alarmado?0:(sa.alarmado?-1:1);} -1 : 1; return sa.alarmado === sb.alarmado ? 0 : (sa.alarmado ? -1 : 1); } function renderLista() { equipamentos.sort(ordemOnline);
+  function ordemOnline(a,b){var sa=statusDe(a),sb=statusDe(b);if(sa.online!==sb.online)return sa.online?-1:1;return sa.alarmado===sb.alarmado?0:(sa.alarmado?-1:1);}
     function renderLista() { equipamentos.sort(ordemOnline); var q = $('busca').value.trim().toLowerCase();
     var u = $('filtroUnidade').value;
     var lista = equipamentos.filter(function (eq) {
