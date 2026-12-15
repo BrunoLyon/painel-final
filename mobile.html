@@ -44,7 +44,9 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
 </head>
 <body>
 <!-- Mobile v3 REAL, somente leitura: conta e dados reais do Supabase.
-     Sem resumo diário. Não altera sino, aba de alarmes, e-mail nem nenhum outro arquivo. -->
+     Colunas reais conferidas no painel: historico(mac,temp,ts);
+     ultima leitura em equipamentos(last_temp,last_hum,last_batt,last_ts).
+     Sem resumo diario. Nao altera sino, aba de alarmes, e-mail nem outro arquivo. -->
 <section id="login">
   <div class="card">
     <div class="logo" style="margin:0 auto 12px">4</div>
@@ -56,7 +58,7 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
       <label>Senha<input id="senha" type="password" autocomplete="current-password" required placeholder="Sua senha"></label>
       <button class="primary" id="btnEntrar" type="submit">Entrar</button>
     </form>
-    <p><small id="loginStatus">Verificando sessão salva…</small></p>
+    <p><small id="loginStatus">Use o mesmo e-mail e senha do painel.</small></p>
   </div>
 </section>
 <div id="app" hidden>
@@ -79,7 +81,7 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
   <section id="view-alertas" class="view">
     <h2>Alertas de hoje</h2>
     <div id="alertas"><div class="card vazio">Carregando alertas…</div></div>
-    <p><small>Leituras de hoje fora da faixa de tolerância, sem apontamento (pos_acao) posterior.</small></p>
+    <p><small>Leituras de hoje fora da faixa de tolerância (historico).</small></p>
   </section>
   <section id="view-infra" class="view">
     <h2>Infra · Gateways</h2>
@@ -107,9 +109,19 @@ import { supabase } from './js/supabase-config.js';
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtTemp = t => t == null || isNaN(t) ? '--' : Number(t).toFixed(1).replace('.', ',') + '°C';
-const fmtNum = (v, s='') => v == null || isNaN(v) ? '--' : Number(v).toFixed(0) + s;
+const fmtPct = v => v == null || isNaN(v) ? '--' : Math.round(Number(v)) + '%';
 const fmtHora = ts => ts ? new Date(Number(ts)).toLocaleString('pt-BR', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '--';
-const ONLINE_MS = 16 * 60 * 1000; // mesmo critério do painel: leitura há até 16 min
+const ONLINE_MS = 16 * 60 * 1000; // mesmo criterio do painel: leitura ha ate 16 min
+// last_batt e bruto (como no renderCard do painel): % = (batt-1000)/2132*100
+const bateriaPct = batt => batt == null || isNaN(batt) ? null
+  : Number(batt) > 100 ? Math.min(100, Math.max(0, ((Number(batt) - 1000) / 2132) * 100))
+  : Number(batt);
+function comTimeout(promise, ms, mensagem) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(mensagem)), ms))
+  ]);
+}
 
 let usuario = null, equipamentos = [], alertasHoje = [], gateways = [], detalheMac = null, timer = null;
 
@@ -122,13 +134,13 @@ function parseIds(v) {
   return [];
 }
 const isMaster = () => String(usuario?.nivel || '').toLowerCase() === 'master';
-function unidadesPermitidas() { // null = todas (master)
+function unidadesPermitidas() {
   if (isMaster()) return null;
   const ids = parseIds(usuario?.unidades_ids);
   if (ids.length) return ids;
   return usuario?.unidade_id ? [String(usuario.unidade_id)] : [];
 }
-function setoresPermitidos() { // [] = sem restrição de setor
+function setoresPermitidos() {
   if (isMaster()) return [];
   return parseIds(usuario?.setores_ids);
 }
@@ -141,10 +153,7 @@ function permitido(eq) {
 }
 function faixa(eq, ranges, config) {
   const r = ranges.find(x => (eq.perfil_range_id && String(x.id) === String(eq.perfil_range_id)) || (eq.tipo && x.nome_perfil === eq.tipo));
-  return {
-    min: r?.temp_min ?? config?.temp_min ?? 2,
-    max: r?.temp_max ?? config?.temp_max ?? 8
-  };
+  return { min: r?.temp_min ?? config?.temp_min ?? 2, max: r?.temp_max ?? config?.temp_max ?? 8 };
 }
 function statusDe(eq) {
   const online = eq.ultima?.ts && (Date.now() - Number(eq.ultima.ts) <= ONLINE_MS);
@@ -181,7 +190,7 @@ function renderLista() {
       <h3>${esc(eq.nome || eq.mac)} ${selo(eq)}</h3>
       <div class="meta">${esc(eq.unidades?.nome_unidade || 'Sem unidade')} · ${esc(eq.setores?.nome_setor || 'Sem setor')}<br>
       ${esc(eq.tipo || '')}${eq.numero_serie ? ' · Série ' + esc(eq.numero_serie) : ''} · Tolerância ${eq.faixa.min}°C a ${eq.faixa.max}°C<br>
-      Umidade ${fmtNum(ult.umidade, '%')} · Bateria ${fmtNum(ult.bateria, '%')} · Última leitura: ${fmtHora(ult.ts)}</div></button>`;
+      Umidade ${fmtPct(ult.hum)} · Bateria ${fmtPct(bateriaPct(ult.batt))} · Última leitura: ${fmtHora(ult.ts)}</div></button>`;
   }).join('') : '<div class="card vazio">Nenhum equipamento encontrado para a sua conta/filtro.<br><small>Se você esperava ver equipamentos, confira unidade/setor do seu usuário no painel.</small></div>';
   $('lista').querySelectorAll('[data-mac]').forEach(el => el.addEventListener('click', () => abrirDetalhe(el.dataset.mac)));
 }
@@ -190,7 +199,7 @@ function renderAlertas() {
     `<div class="card alert" data-mac="${esc(a.eq.mac)}"><div class="row"><b>${esc(a.eq.nome || a.eq.mac)}</b><span class="badge badge-alarm">ALARMADO</span></div>
      <div class="meta" style="margin-left:0">Hoje, ${new Date(Number(a.ts)).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · ${esc(a.eq.unidades?.nome_unidade || '')} · ${esc(a.eq.setores?.nome_setor || '')}<br>
      Temperatura fora da faixa: <b class="bad">${fmtTemp(a.temp)}</b> (tolerância ${a.eq.faixa.min}°C a ${a.eq.faixa.max}°C)</div></div>`).join('')
-    : '<div class="card vazio">Nenhum alerta hoje sem apontamento. 🎉</div>';
+    : '<div class="card vazio">Nenhum alerta hoje. 🎉</div>';
   $('alertas').querySelectorAll('[data-mac]').forEach(el => el.addEventListener('click', () => abrirDetalhe(el.dataset.mac)));
 }
 function renderGateways() {
@@ -214,44 +223,42 @@ function renderPerfil() {
 async function carregarDados() {
   const un = unidadesPermitidas();
   let qEq = supabase.from('equipamentos').select('*, unidades(nome_unidade), setores(nome_setor)').order('nome');
-  if (un) { if (!un.length) { equipamentos = []; alertasHoje = []; gateways = []; renderTudo(); return; } qEq = qEq.in('unidade_id', un); }
-  const [eqRes, rangeRes, cfgRes, gwRes] = await Promise.all([
+  if (un) {
+    if (!un.length) { equipamentos = []; alertasHoje = []; gateways = []; renderTudo(); return; }
+    qEq = qEq.in('unidade_id', un);
+  }
+  const [eqRes, rangeRes, cfgRes, gwRes] = await comTimeout(Promise.all([
     qEq,
     supabase.from('ranges_equipamentos').select('*'),
     supabase.from('config_alarmes').select('*').eq('id', 'configuracoes_gerais').maybeSingle(),
     supabase.from('gateways').select('*, unidades(nome_unidade)').order('nome')
-  ]);
+  ]), 20000, 'Tempo esgotado ao carregar dados. Verifique a conexão e recarregue.');
   if (eqRes.error) throw eqRes.error;
   const ranges = rangeRes.data || [], config = cfgRes.data || null;
-  equipamentos = (eqRes.data || []).filter(permitido).map(eq => ({ ...eq, faixa: faixa(eq, ranges, config), ultima: null }));
-  gateways = (gwRes.data || []).filter(g => !un || un.includes(String(g.unidade_id)));
-  // Última leitura real de cada equipamento (historico)
-  await Promise.all(equipamentos.map(async eq => {
-    const { data } = await supabase.from('historico').select('mac,temp,umidade,bateria,ts')
-      .eq('mac', eq.mac).order('ts', { ascending: false }).limit(1);
-    eq.ultima = data?.[0] || null;
+  // Ultima leitura: colunas reais de equipamentos (last_temp/last_hum/last_batt/last_ts)
+  equipamentos = (eqRes.data || []).filter(permitido).map(eq => ({
+    ...eq,
+    faixa: faixa(eq, ranges, config),
+    ultima: { temp: eq.last_temp, hum: eq.last_hum, batt: eq.last_batt, ts: eq.last_ts }
   }));
-  // Alertas de hoje: historico fora da faixa, sem apontamento posterior
+  gateways = (gwRes.data || []).filter(g => !un || un.includes(String(g.unidade_id)));
+  // Alertas de hoje: historico (mac,temp,ts) fora da faixa, sem excluir apontados
   alertasHoje = [];
   const macs = equipamentos.map(eq => eq.mac).filter(Boolean);
   if (macs.length) {
     const inicioHoje = new Date(); inicioHoje.setHours(0, 0, 0, 0);
-    const [histRes, posRes] = await Promise.all([
-      supabase.from('historico').select('mac,temp,ts').in('mac', macs)
-        .gte('ts', inicioHoje.getTime()).order('ts', { ascending: false }).limit(5000),
-      supabase.from('pos_acao').select('mac,created_at').in('mac', macs)
-        .gte('created_at', inicioHoje.toISOString())
-    ]);
-    const apontamentos = posRes.data || [];
+    const { data, error } = await supabase.from('historico').select('mac,temp,ts')
+      .in('mac', macs).gte('ts', inicioHoje.getTime())
+      .order('ts', { ascending: false }).limit(5000);
+    if (error) console.error('historico alertas:', error);
     const vistos = new Set();
-    for (const h of (histRes.data || [])) {
+    for (const h of (data || [])) {
       if (vistos.has(h.mac)) continue;
       const eq = equipamentos.find(e => e.mac === h.mac);
       if (!eq || eq.alarm_enabled === false) continue;
       if (h.temp == null || (h.temp >= eq.faixa.min && h.temp <= eq.faixa.max)) continue;
       vistos.add(h.mac);
-      const apontado = apontamentos.some(p => p.mac === h.mac && new Date(p.created_at).getTime() >= Number(h.ts));
-      if (!apontado) alertasHoje.push({ eq, temp: h.temp, ts: h.ts });
+      alertasHoje.push({ eq, temp: h.temp, ts: h.ts });
     }
   }
   renderTudo();
@@ -302,16 +309,23 @@ async function abrirDetalhe(mac, manter) {
       <div class="kv"><span>Tipo</span><b>${esc(eq.tipo || '--')}</b></div>
       <div class="kv"><span>Nº de série</span><b>${esc(eq.numero_serie || '--')}</b></div>
       <div class="kv"><span>MAC</span><b>${esc(eq.mac || '--')}</b></div>
-      <div class="kv"><span>Umidade</span><b>${fmtNum(ult.umidade, '%')}</b></div>
-      <div class="kv"><span>Bateria</span><b>${fmtNum(ult.bateria, '%')}</b></div>
+      <div class="kv"><span>Umidade</span><b>${fmtPct(ult.hum)}</b></div>
+      <div class="kv"><span>Bateria</span><b>${fmtPct(bateriaPct(ult.batt))}</b></div>
       <div class="kv"><span>Última leitura</span><b>${fmtHora(ult.ts)}</b></div></div>`;
   if (!manter) mostrar('detalhe');
-  const { data, error } = await supabase.from('historico').select('temp,ts')
-    .eq('mac', mac).gte('ts', Date.now() - 24 * 3600 * 1000).order('ts', { ascending: true }).limit(5000);
-  const el = $('grafico');
-  if (el && detalheMac === mac) el.innerHTML = error
-    ? '<div class="vazio">Não foi possível carregar o histórico. Tente novamente.</div>'
-    : grafico24h(eq, data || []);
+  try {
+    const { data, error } = await comTimeout(
+      supabase.from('historico').select('temp,ts').eq('mac', mac)
+        .gte('ts', Date.now() - 24 * 3600 * 1000).order('ts', { ascending: true }).limit(5000),
+      20000, 'timeout historico');
+    const el = $('grafico');
+    if (el && detalheMac === mac) el.innerHTML = error
+      ? '<div class="vazio">Não foi possível carregar o histórico. Tente novamente.</div>'
+      : grafico24h(eq, data || []);
+  } catch {
+    const el = $('grafico');
+    if (el && detalheMac === mac) el.innerHTML = '<div class="vazio">Tempo esgotado ao carregar o histórico. Tente novamente.</div>';
+  }
 }
 function erroLogin(msg) {
   const el = $('loginErro');
@@ -320,16 +334,32 @@ function erroLogin(msg) {
 async function entrarComSessao(session) {
   const email = session?.user?.email;
   if (!email) return false;
-  const { data, error } = await supabase.from('usuarios').select('*').eq('email', email).maybeSingle();
-  if (error || !data) {
+  let data, error;
+  try {
+    ({ data, error } = await comTimeout(
+      supabase.from('usuarios').select('*').eq('email', email).maybeSingle(),
+      15000, 'Tempo esgotado ao buscar seu usuário. Verifique a conexão e tente entrar de novo.'));
+  } catch (e) {
+    erroLogin(e.message);
+    $('loginStatus').textContent = 'Você pode tentar entrar novamente abaixo.';
+    return false;
+  }
+  if (error) {
+    erroLogin('Erro ao buscar seu usuário no painel: ' + error.message + ' Tente novamente.');
+    return false;
+  }
+  if (!data) {
     erroLogin('Sua conta (' + email + ') não foi encontrada em public.usuarios. Peça ao administrador para cadastrar este e-mail no painel.');
-    await supabase.auth.signOut();
+    supabase.auth.signOut().catch(() => {});
     return false;
   }
   usuario = data;
-  $('login').hidden = true; $('app').hidden = false;
-  try { await carregarDados(); }
-  catch (e) { console.error(e); $('lista').innerHTML = '<div class="card vazio">Erro ao carregar dados reais. Verifique a conexão e recarregue a página.</div>'; }
+  $('login').hidden = true; $('app').hidden = false; erroLogin('');
+  renderPerfil();
+  carregarDados().catch(e => {
+    console.error(e);
+    $('lista').innerHTML = '<div class="card vazio">' + esc(e.message || 'Erro ao carregar dados reais.') + '<br><small>Atualiza sozinho em 60s, ou recarregue a página.</small></div>';
+  });
   clearInterval(timer);
   timer = setInterval(() => carregarDados().catch(e => console.error(e)), 60000);
   return true;
@@ -338,9 +368,9 @@ $('loginForm').addEventListener('submit', async ev => {
   ev.preventDefault(); erroLogin('');
   const btn = $('btnEntrar'); btn.disabled = true; btn.textContent = 'Entrando…';
   try {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: $('email').value.trim(), password: $('senha').value
-    });
+    const { data, error } = await comTimeout(
+      supabase.auth.signInWithPassword({ email: $('email').value.trim(), password: $('senha').value }),
+      15000, 'Tempo esgotado ao entrar. Verifique a conexão e tente novamente.');
     if (error) {
       erroLogin(/invalid/i.test(error.message)
         ? 'E-mail ou senha incorretos. Confira e tente novamente.'
@@ -349,23 +379,28 @@ $('loginForm').addEventListener('submit', async ev => {
     }
     await entrarComSessao(data.session);
   } catch (e) {
-    erroLogin('Erro de conexão ao entrar. Verifique a internet e tente novamente.');
+    erroLogin(e.message || 'Erro de conexão ao entrar. Verifique a internet e tente novamente.');
   } finally { btn.disabled = false; btn.textContent = 'Entrar'; }
 });
 async function sair() {
   clearInterval(timer); detalheMac = null; usuario = null;
-  await supabase.auth.signOut();
+  try { await comTimeout(supabase.auth.signOut(), 8000, 'timeout sair'); } catch {}
   $('app').hidden = true; $('login').hidden = false; erroLogin('');
-  $('loginStatus').textContent = 'Sessão encerrada.';
+  $('loginStatus').textContent = 'Sessão encerrada. Use o mesmo e-mail e senha do painel.';
 }
-// Sessão persistida (supabase-config): entra direto se já houver login salvo
+// Sessao persistida, com timeout: nunca trava em "Verificando sessao salva"
 (async () => {
+  $('loginStatus').textContent = 'Verificando sessão salva… (você já pode entrar abaixo)';
   try {
-    const { data } = await supabase.auth.getSession();
-    if (data.session) { if (await entrarComSessao(data.session)) return; }
-    $('loginStatus').textContent = 'Use o mesmo e-mail e senha do painel.';
+    const { data } = await comTimeout(supabase.auth.getSession(), 8000, 'timeout sessao');
+    if (data.session) {
+      if (await entrarComSessao(data.session)) return;
+    }
+    if ($('app').hidden) $('loginStatus').textContent = 'Use o mesmo e-mail e senha do painel.';
   } catch {
-    $('loginStatus').textContent = 'Use o mesmo e-mail e senha do painel.';
+    if ($('app').hidden) {
+      $('loginStatus').textContent = 'Não foi possível verificar a sessão salva. Entre com e-mail e senha abaixo.';
+    }
   }
 })();
 </script>
