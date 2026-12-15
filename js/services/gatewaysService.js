@@ -1,6 +1,7 @@
 // js/services/gatewaysService.js - Gestão de Infraestrutura KKM
 import { DataService } from '../api.js';
 import { ToastComponent } from '../components/toastComponent.js';
+import { supabase } from '../supabase-config.js';
 
 export async function renderGatewaysView(containerId) {
     const container = document.getElementById(containerId);

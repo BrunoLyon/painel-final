@@ -3,7 +3,7 @@ import { DataService } from '../api.js';
 
 export const NotificationBellComponent = {
     init() {
-        const headerRight = document.querySelector('header .flex.items-center.space-x-4:last-child');
+        const headerRight = document.querySelector('header .flex.items-center.space-x-2:last-child');
         if (!headerRight) return;
 
         if (document.getElementById('btnSinoNotificacoes')) return;
@@ -13,7 +13,7 @@ export const NotificationBellComponent = {
         bellWrapper.innerHTML = `
             <button id="btnSinoNotificacoes" class="relative text-slate-300 hover:text-white transition p-2 cursor-pointer focus:outline-none" title="Desvios de Temperatura Pendentes">
                 <i class="fa-solid fa-bell text-lg"></i>
-                <span id="badgeSinoCount" class="hidden absolute -top-1 -right-1 bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full shadow-md animate-pulse">0</span>
+                <span id="badgeSinoCount" class="hidden absolute top-0 right-0 bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full shadow-md animate-pulse">0</span>
             </button>
         `;
 

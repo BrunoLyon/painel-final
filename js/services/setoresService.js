@@ -57,7 +57,7 @@ export async function renderSetoresView(containerId) {
                     <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-4">Unidades e Setores Ativos</span>
                     <div class="relative">
                         <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-300 text-[10px]"></i>
-                        <input type="text" id="filtroSetores" placeholder="Pesquisar setor ou unidade..." class="pl-8 pr-4 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:ring-4 focus:ring-blue-600/5 outline-none w-72 font-semibold text-slate-600 transition-all">
+                        <input type="text" id="filtroSetores" placeholder="Pesquisar setor ou unidade..." class="pl-8 pr-4 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:ring-4 focus:ring-blue-600/5 outline-none w-full sm:w-72 font-semibold text-slate-600 transition-all">
                     </div>
                 </div>
                 <div id="tabelaSetoresCorpo">

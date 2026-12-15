@@ -35,12 +35,15 @@ export const DataService = {
 
         let listaFinal = [];
         if (Array.isArray(ids) && ids.length > 0) {
-            listaFinal = [...ids];
+            listaFinal = ids.map(String);
         }
 
         // Garante a inclusão da unidade_id primária se ela existir
-        if (user.unidade_id && !listaFinal.includes(user.unidade_id)) {
-            listaFinal.push(user.unidade_id);
+        if (user.unidade_id) {
+            const uIdStr = String(user.unidade_id);
+            if (!listaFinal.includes(uIdStr)) {
+                listaFinal.push(uIdStr);
+            }
         }
 
         return listaFinal.length > 0 ? listaFinal : null;
@@ -60,7 +63,7 @@ export const DataService = {
         }
 
         if (Array.isArray(sIds) && sIds.length > 0) {
-            return sIds;
+            return sIds.map(String);
         }
         return null;
     },
@@ -164,7 +167,14 @@ export const DataService = {
     },
 
     async salvarConfig(mac, dados) {
-        const cleanData = Object.fromEntries(Object.entries(dados).filter(([_, v]) => v !== "" && v !== undefined && v !== null));
+        // Se a config incluir uma nova data de calibração, nós precisamos limpar a providência pendente.
+        // Como não temos a data anterior aqui com facilidade, a responsabilidade de setar null fica na camada de UI ou assumimos que se mandou data_venc_cal, foi um update de certificado.
+
+        // Trata os campos que podem ser limpados explicitamente enviando null
+        const cleanData = Object.fromEntries(
+            Object.entries(dados).filter(([_, v]) => v !== "" && v !== undefined)
+        );
+
         return await supabase.from('equipamentos').update(cleanData).eq('mac', mac);
     },
 

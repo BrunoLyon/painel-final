@@ -7,18 +7,19 @@ import { renderUserProfileModal } from './components/userProfileModal.js';
 import { NotificationBellComponent } from './components/notificationBellComponent.js';
 
 const views = {
-    dashboard: { title: "Dashboard", icon: "fa-chart-line", file: "dashboard.js", renderFunc: "renderDashboardView" },
-    unidades: { title: "Gerenciamento de Unidades", icon: "fa-building", file: "unidadesService.js", renderFunc: "renderUnidadesView" },
-    usuarios: { title: "Gerenciamento de Usuários", icon: "fa-users", file: "usuarios.js", renderFunc: "renderUsuariosView" },
-    equipamentos: { title: "Gerenciamento de Equipamentos", icon: "fa-microchip", file: "equipamentosService.js", renderFunc: "renderEquipamentosView" },
-    relatorios: { title: "Central de Relatórios", icon: "fa-file-lines", file: "relatoriosService.js", renderFunc: "renderRelatoriosView" },
-    alarmes: { title: "Central de Alarmes", icon: "fa-bell", file: "alarmesService.js", renderFunc: "renderAlarmesView" },
-    'equipamento-detalhe': { title: "Detalhes do Equipamento", icon: "fa-chart-line", file: "tagDetailService.js", renderFunc: "renderTagDetailView" },
-    setores: { title: "Gerenciamento de Setores", icon: "fa-sitemap", file: "setoresService.js", renderFunc: "renderSetoresView" },
-    ranges: { title: "Ranges de Equipamentos", icon: "fa-gears", file: "rangesService.js", renderFunc: "renderRangesView" },
-    rota: { title: "Rastreamento de Rota", icon: "fa-route", file: "rotaService.js", renderFunc: "renderRotaView" },
-    gateways: { title: "Infraestrutura Gateways", icon: "fa-server", file: "gatewaysService.js", renderFunc: "renderGatewaysView" },
-    suporte: { title: "Suporte e Manuais", icon: "fa-headset", file: "suporteService.js", renderFunc: "renderSuporteView" }
+    unidades: { title: "Gestão de Unidades", icon: "fa-building", render: (c) => import('./services/unidadesService.js').then(m => m.renderUnidadesView(c)) },
+    setores: { title: "Gerenciamento de Setores", icon: "fa-sitemap", render: (c) => import('./services/setoresService.js').then(m => m.renderSetoresView(c)) },
+    ranges: { title: "Ranges de Alarmes", icon: "fa-gears", render: (c) => import('./services/rangesService.js').then(m => m.renderRangesView(c)) },
+    equipamentos: { title: "Gestão de Equipamentos", icon: "fa-microchip", render: (c) => import('./services/equipamentosService.js').then(m => m.renderEquipamentosView(c)) },
+    calibracoes: { title: "Gestão de Calibrações", icon: "fa-scale-balanced", render: (c) => import('./services/calibracoesService.js').then(m => m.renderCalibracoesView(c)) },
+    usuarios: { title: "Controle de Acessos", icon: "fa-users", render: (c) => import('./services/usuarios.js').then(m => m.renderUsuariosView(c)) },
+    relatorios: { title: "Central de Relatórios", icon: "fa-file-lines", render: (c) => import('./services/relatoriosService.js').then(m => m.renderRelatoriosView(c, window.location.hash.split('/')[2])) },
+    alarmes: { title: "Painel de Alarmes e Regras", icon: "fa-bell", render: (c) => import('./services/alarmesService.js').then(m => m.renderAlarmesView(c)) },
+    'equipamento-detalhe': { title: "Detalhes do Equipamento", icon: "fa-chart-line", render: (c) => import('./services/tagDetailService.js').then(m => m.renderTagDetailView(c, window.location.hash.split('/')[2])) },
+    suporte: { title: "Central de Suporte", icon: "fa-headset", render: (c) => import('./services/suporteService.js').then(m => m.renderSuporteView(c)) },
+    rota: { title: "Rastreamento de Rotas", icon: "fa-route", render: (c) => import('./services/rotaService.js').then(m => m.renderRotaView(c)) },
+    gateways: { title: "Monitoramento de Infraestrutura", icon: "fa-server", render: (c) => import('./services/gatewaysService.js').then(m => m.renderGatewaysView(c)) },
+    dashboard: { render: () => carregarPaginaDashboard() }
 };
 
 let currentHash = '';
@@ -56,6 +57,11 @@ function configurarPaginaPrincipal(usuario) {
     document.getElementById('loginContainer')?.classList.add('hidden');
     document.getElementById('appContainer')?.classList.remove('hidden');
 
+    // Mostra itens Master Only se for Master
+    if (nivel === 'master') {
+        document.querySelectorAll('.master-only').forEach(el => el.classList.remove('hidden'));
+    }
+
     // Inicializa o Sino de Notificações de Desvios (Com filtro restrito às unidades do usuário)
     NotificationBellComponent.init();
 
@@ -77,7 +83,30 @@ function configurarPaginaPrincipal(usuario) {
         renderUserProfileModal();
     });
     document.getElementById('btnSair')?.addEventListener('click', () => LoginService.deslogar());
-    document.getElementById('toggleSidebar')?.addEventListener('click', () => document.getElementById('sidebar')?.classList.toggle('hidden'));
+    document.getElementById('toggleSidebar')?.addEventListener('click', () => {
+        const sidebar = document.getElementById('sidebar');
+        const overlay = document.getElementById('sidebarOverlay');
+        if (window.innerWidth < 768) {
+            // Mobile drawer logic
+            if (sidebar && overlay) {
+                sidebar.classList.toggle('-translate-x-full');
+                overlay.classList.toggle('hidden');
+            }
+        } else {
+            // Desktop hide logic (if needed, or just let it be hidden completely)
+            if (sidebar) sidebar.classList.toggle('hidden');
+        }
+    });
+
+    document.getElementById('sidebarOverlay')?.addEventListener('click', () => {
+        const sidebar = document.getElementById('sidebar');
+        const overlay = document.getElementById('sidebarOverlay');
+        if (sidebar && overlay) {
+            sidebar.classList.add('-translate-x-full');
+            overlay.classList.add('hidden');
+        }
+    });
+
     document.getElementById('btnMenuOpcoesTopo')?.addEventListener('click', (e) => { e.stopPropagation(); document.getElementById('dropdownOpcoesTopo')?.classList.toggle('hidden'); });
 
     document.getElementById('fullscreenBtn')?.addEventListener('click', () => {
@@ -93,7 +122,17 @@ function configurarPaginaPrincipal(usuario) {
     document.querySelectorAll('.menu-opcao-item').forEach(item => {
         item.addEventListener('click', (e) => {
             const view = item.getAttribute('data-view');
-            if (view) { e.preventDefault(); window.location.hash = `#/${view}`; }
+            if (view) {
+                e.preventDefault();
+                window.location.hash = `#/${view}`;
+                // Fecha a sidebar no mobile ao clicar em um link
+                const sidebar = document.getElementById('sidebar');
+                const overlay = document.getElementById('sidebarOverlay');
+                if (window.innerWidth < 768 && sidebar && overlay) {
+                    sidebar.classList.add('-translate-x-full');
+                    overlay.classList.add('hidden');
+                }
+            }
         });
     });
 
@@ -130,8 +169,7 @@ async function carregarView(viewName, param = null) {
     `;
 
     try {
-        const module = await import(`./services/${view.file}`);
-        await module[view.renderFunc]('viewContainer', param);
+        await view.render('viewContainer');
     } catch (error) { console.error(error); }
 }
 

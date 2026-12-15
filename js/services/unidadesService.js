@@ -36,7 +36,7 @@ export async function renderUnidadesView(containerId) {
                     <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-4">Unidades Registradas</span>
                     <div class="relative">
                         <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-300 text-[10px]"></i>
-                        <input type="text" id="filtroUnidades" placeholder="Pesquisar..." class="pl-8 pr-4 py-2 text-xs bg-white border border-slate-200 rounded-xl outline-none w-64 font-semibold transition-all">
+                        <input type="text" id="filtroUnidades" placeholder="Pesquisar..." class="w-full sm:w-64 pl-8 pr-4 py-2 text-xs bg-white border border-slate-200 rounded-xl outline-none font-semibold transition-all">
                     </div>
                 </div>
                 <div class="overflow-x-auto">

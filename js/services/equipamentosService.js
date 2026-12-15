@@ -37,7 +37,7 @@ export async function renderEquipamentosView(containerId) {
                         <i class="fa-solid fa-plus mr-1.5"></i> Novo Ativo
                     </button>
                     ` : ''}
-                    <select id="selectFiltroUnidade" class="${isMaster ? '' : 'hidden'} px-6 py-2.5 rounded-xl text-[10px] font-bold uppercase border border-slate-200 bg-white text-slate-950 outline-none focus:ring-4 focus:ring-[#00a4a6]/5 min-w-[240px] cursor-pointer shadow-sm transition-all">
+                    <select id="selectFiltroUnidade" class="${isMaster ? '' : 'hidden'} w-full sm:w-auto sm:min-w-[240px] px-6 py-2.5 rounded-xl text-[10px] font-bold uppercase border border-slate-200 bg-white text-slate-950 outline-none focus:ring-4 focus:ring-[#00a4a6]/5 cursor-pointer shadow-sm transition-all">
                         <option value="">Carregando Filtros...</option>
                     </select>
                 </div>
@@ -61,7 +61,7 @@ export async function renderEquipamentosView(containerId) {
                         <input type="checkbox" id="checkMaster" class="w-4 h-4 rounded border-slate-300 text-[#00a4a6] cursor-pointer">
                         <span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Selecionar visíveis</span>
                     </div>
-                    <input type="text" id="inputBusca" placeholder="Pesquisar ativos..." class="px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-950 outline-none w-72 focus:ring-1 focus:ring-[#00a4a6]/20">
+                    <input type="text" id="inputBusca" placeholder="Pesquisar ativos..." class="px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-950 outline-none w-full sm:w-72 focus:ring-1 focus:ring-[#00a4a6]/20">
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse" id="tableEquipamentos">
@@ -573,6 +573,19 @@ export async function renderEquipamentosView(containerId) {
             rota: document.getElementById('fieldRota').value,
             local_instalacao: document.getElementById('fieldLocalInstalacao')?.value || null
         };
+
+        // Regra: Se a data de vencimento estiver sendo alterada e salva (presume-se nova calibração), limpa providências pendentes.
+        if (payload.data_venc_cal && macs.length === 1) {
+            const eqAnterior = equipamentosCache.find(x => x.mac === macs[0]);
+            if (eqAnterior && eqAnterior.data_venc_cal !== payload.data_venc_cal) {
+                payload.calibracao_providencia = null;
+                payload.calibracao_responsavel = null;
+                payload.calibracao_data_agendada = null;
+                payload.calibracao_observacao = null;
+                payload.calibracao_ultimo_alerta_ts = null; // Reseta alertas de email para a nova data
+            }
+        }
+
         try {
             const filesToUpload = [
                 { el: 'fieldPdf', key: 'pdf_calibracao_url', prefix: 'CERT' },

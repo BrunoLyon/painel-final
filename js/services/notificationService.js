@@ -71,20 +71,24 @@ export const NotificationService = {
                                 return;
                             }
 
-                            // Verifica se o usuário tem acesso a esta unidade
-                            const uIds = (u.unidades_ids && Array.isArray(u.unidades_ids)) ? u.unidades_ids : (u.unidade_id ? [u.unidade_id] : []);
-                            const temUnidade = uIds.includes(eq.unidade_id);
+                            // Reaproveita a lógica do DataService para parse JSON, inclusão da unidade primária e normalização de String
+                            const uIds = DataService._getUnidadesPermitidas(u);
+                            const sIds = DataService._getSetoresPermitidos(u);
 
-                            if (temUnidade) {
-                                // Verifica se tem restrição de setor
-                                let sIds = u.setores_ids || [];
-                                if (typeof sIds === 'string') {
-                                    try { sIds = JSON.parse(sIds); } catch (e) { sIds = []; }
-                                }
+                            if (uIds && eq.unidade_id != null) {
+                                const eqUnidadeStr = String(eq.unidade_id);
+                                const temUnidade = uIds.includes(eqUnidadeStr);
 
-                                // Se não tem setores restritos (vazio) ou se o setor do equipamento está na lista do usuário
-                                if (!sIds || sIds.length === 0 || (eq.setor_id && sIds.includes(eq.setor_id))) {
-                                    if (u.email) listaEmails.push(u.email);
+                                if (temUnidade) {
+                                    // Se não tem setores restritos (null ou vazio), o usuário recebe alertas de todos os setores daquela unidade
+                                    if (!sIds || sIds.length === 0) {
+                                        if (u.email) listaEmails.push(u.email);
+                                    } else if (eq.setor_id != null) {
+                                        const eqSetorStr = String(eq.setor_id);
+                                        if (sIds.includes(eqSetorStr)) {
+                                            if (u.email) listaEmails.push(u.email);
+                                        }
+                                    }
                                 }
                             }
                         });

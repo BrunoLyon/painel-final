@@ -74,13 +74,28 @@ function criarPasta(nome, tags, agora, limite, isGray = false) {
             ${tags.map(t => {
                 const isOnline = t.ts > 0 && (agora - t.ts <= limite);
                 return `
-                <div class="text-[10px] text-slate-500 hover:text-blue-600 cursor-pointer py-1 flex items-center gap-2 transition" onclick="window.location.hash='#/equipamento-detalhe/${t.mac}'">
+                <div class="text-[10px] text-slate-500 hover:text-blue-600 cursor-pointer py-1 flex items-center gap-2 transition tag-link" data-mac="${t.mac}">
                     <div class="w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-red-400'}"></div>
                     <span class="truncate font-medium">${t.nome_exibicao}</span>
                 </div>
             `}).join('')}
         </div>
     `;
+
+    // Navegação otimizada no mobile
+    div.querySelectorAll('.tag-link').forEach(link => {
+        link.onclick = (e) => {
+            const mac = e.currentTarget.dataset.mac;
+            window.location.hash = `#/equipamento-detalhe/${mac}`;
+
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('sidebarOverlay');
+            if (window.innerWidth < 768 && sidebar && overlay) {
+                sidebar.classList.add('-translate-x-full');
+                overlay.classList.add('hidden');
+            }
+        };
+    });
 
     const header = div.querySelector('.folder-header');
     const content = div.querySelector('.folder-content');

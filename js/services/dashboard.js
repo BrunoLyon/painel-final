@@ -104,40 +104,42 @@ function redesenhar() {
     container.innerHTML = `
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-12 border-b border-slate-200 pb-8 animate-fadeIn">
             <div class="flex items-center gap-4">
-                <div class="relative flex h-4 w-4">
+                <div class="relative flex h-4 w-4 shrink-0">
                     <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                     <span class="relative inline-flex rounded-full h-4 w-4 bg-emerald-500 shadow-lg shadow-emerald-200"></span>
                 </div>
                 <div>
-                    <h3 class="text-2xl font-bold text-slate-800 tracking-tight">Monitoramento</h3>
+                    <h3 class="text-2xl font-bold text-slate-800 tracking-tight flex items-center gap-3">Monitoramento</h3>
                     <p class="text-[11px] text-slate-500 font-bold uppercase tracking-widest">Painel 4mall Solutions</p>
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-4">
-                <!-- SELETOR DE UNIDADES (OPÇÃO A) -->
-                <select id="selectFiltroDash" class="px-5 py-3 rounded-[1.5rem] border border-slate-200 bg-white text-slate-800 text-xs font-bold uppercase shadow-sm outline-none cursor-pointer hover:border-slate-300 transition-all">
+            <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-4 w-full lg:w-auto">
+                <!-- SELETOR DE UNIDADES -->
+                <select id="selectFiltroDash" class="w-full sm:w-auto px-5 py-3 rounded-[1.5rem] border border-slate-200 bg-white text-slate-800 text-xs font-bold uppercase shadow-sm outline-none cursor-pointer hover:border-slate-300 transition-all sm:min-w-[240px]">
                     <option value="todos" ${unidadeFiltro === 'todos' ? 'selected' : ''}>Exibir Todas as Unidades</option>
                     ${optionsUnidades}
                 </select>
 
-                <div class="bg-white px-5 py-3 rounded-[1.5rem] border border-slate-100 shadow-sm flex items-center gap-4">
-                    <div class="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center font-bold text-lg">${ativos.length}</div>
-                    <p class="text-[9px] font-bold text-slate-400 uppercase">Online</p>
-                </div>
-                <div class="bg-white px-5 py-3 rounded-[1.5rem] border border-slate-100 shadow-sm flex items-center gap-4 text-red-600">
-                    <div class="w-10 h-10 bg-red-50 text-red-600 rounded-xl flex items-center justify-center font-bold text-lg">${offline.length}</div>
-                    <p class="text-[9px] font-bold text-slate-400 uppercase">Offline</p>
+                <div class="flex gap-4">
+                    <div class="bg-white px-5 py-3 rounded-[1.5rem] border border-slate-100 shadow-sm flex items-center gap-4 flex-1 sm:flex-none justify-center">
+                        <div class="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center font-bold text-lg">${ativos.length}</div>
+                        <p class="text-[9px] font-bold text-slate-400 uppercase">Online</p>
+                    </div>
+                    <div class="bg-white px-5 py-3 rounded-[1.5rem] border border-slate-100 shadow-sm flex items-center gap-4 text-red-600 flex-1 sm:flex-none justify-center">
+                        <div class="w-10 h-10 bg-red-50 text-red-600 rounded-xl flex items-center justify-center font-bold text-lg">${offline.length}</div>
+                        <p class="text-[9px] font-bold text-slate-400 uppercase">Offline</p>
+                    </div>
                 </div>
             </div>
         </div>
 
         <div class="space-y-12">
-            <div id="gridAtivos" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 xl:gap-6"></div>
+            <div id="gridAtivos" class="grid gap-5 xl:gap-6 [grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))]"></div>
             ${offline.length > 0 ? `
             <div class="border-t border-dashed border-slate-300 pt-10">
                 <h4 class="text-[10px] font-bold text-slate-400 uppercase mb-6 tracking-[0.3em] flex items-center gap-4">Equipamentos Fora de Operação <span class="h-px bg-slate-200 flex-1"></span></h4>
-                <div id="gridOffline" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 xl:gap-6 opacity-70 grayscale-[0.3]"></div>
+                <div id="gridOffline" class="grid gap-5 xl:gap-6 [grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))] opacity-70 grayscale-[0.3]"></div>
             </div>` : ''}
         </div>
     `;
