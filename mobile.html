@@ -33,6 +33,7 @@ button{cursor:pointer;border:0;font-family:inherit}
 .equip h3{margin:0 0 4px 8px;font-size:17px}.meta{margin-left:8px;color:#64748b;font-size:13px;line-height:1.55}
 .temp{float:right;font-size:26px;font-weight:900}.ok{color:#16a34a}.bad{color:#ef4444}.muted{color:#64748b}
 .badge{display:inline-block;font-size:10px;font-weight:900;letter-spacing:.05em;border-radius:999px;padding:3px 8px;vertical-align:middle}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
 .badge-alarm{background:#fee2e2;color:#b91c1c}.badge-on{background:#dcfce7;color:#15803d}.badge-off{background:#e2e8f0;color:#475569}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid #dbe7e3;display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom)}
 nav button{background:none;padding:10px 0 8px;font-size:12px;font-weight:700;color:#64748b}nav button .ico{display:block;font-size:20px;margin-bottom:2px}
@@ -44,6 +45,7 @@ h2{font-size:20px;margin:6px 0 12px;color:#05473c}h1{font-size:22px;margin:0}
 .back{background:#e6f2ef;color:#065043;font-weight:800;border-radius:999px;padding:8px 14px;margin-bottom:12px}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #eef4f2;font-size:14px}.kv span{color:#64748b}
 #login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(180deg,#04372f,#05473c 55%,#eef4f2 55%)}
+#login[hidden], #app[hidden], [hidden]{display:none !important}
 #login .card{width:100%;max-width:400px;padding:28px 24px;text-align:center}
 label{display:block;text-align:left;font-size:13px;font-weight:700;color:#475569}
 small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fecaca;border-radius:14px;padding:11px 13px;font-size:14px;text-align:left;margin:10px 0}
@@ -57,23 +59,29 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
      historico(mac,temp,ts); equipamentos(last_temp,last_hum,last_batt,last_ts);
      gateways_kkm ordenada por gmac; usuarios pelo e-mail (loginService). -->
 <section id="login">
-  <div class="card">
-    <div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:8px">
-      <div class="logo" style="width:56px;height:56px"><img src="./icon-192.jpg" alt="Logo 4mall"></div>
-      <div style="text-align:left">
-        <div style="font-size:22px;font-weight:900;letter-spacing:.02em;color:#05473c">4MALL <span class="brand">MOBILE</span></div>
-        <div class="muted" style="font-size:13px">Acesso ao Painel</div>
+  <div style="width:100%;max-width:400px">
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:8px">
+        <div class="logo" style="width:56px;height:56px"><img src="./icon-192.jpg" alt="Logo 4mall"></div>
+        <div style="text-align:left">
+          <div style="font-size:22px;font-weight:900;letter-spacing:.02em;color:#05473c">4MALL <span class="brand">MOBILE</span></div>
+          <div class="muted" style="font-size:13px">Acesso ao Painel</div>
+        </div>
       </div>
+      <p class="muted" style="margin:4px 0 0">Monitoramento e rastreio de ativos</p>
+      <div id="loginErro" class="erro" hidden></div>
+      <form id="loginForm" novalidate>
+        <label>E-mail<input id="email" type="email" autocomplete="username" placeholder="seu@email.com"></label>
+        <label>Senha<input id="senha" type="password" autocomplete="current-password" placeholder="Sua senha"></label>
+        <button class="primary" id="btnEntrar" type="submit">ENTRAR</button>
+      </form>
+      <p><small id="loginStatus">Use o mesmo e-mail e senha do painel.</small></p>
     </div>
-    <p class="muted" style="margin:4px 0 0">Monitoramento e rastreio de ativos</p>
-    <div id="loginErro" class="erro" hidden></div>
-    <form id="loginForm" novalidate>
-      <label>E-mail<input id="email" type="email" autocomplete="username" placeholder="seu@email.com"></label>
-      <label>Senha<input id="senha" type="password" autocomplete="current-password" placeholder="Sua senha"></label>
-      <button class="primary" id="btnEntrar" type="submit">Entrar</button>
-    </form>
-    <p><small id="loginStatus">Use o mesmo e-mail e senha do painel.</small></p>
-    <p><a class="whats" href="https://wa.me/5511966831331" target="_blank" rel="noopener">Falar com a 4mall no WhatsApp</a></p>
+    <div style="margin-top:16px">
+      <button type="button" id="btnBioLogin" style="width:100%;background:none;border:1px solid rgba(255,255,255,0.4);color:#fff;font-weight:800;font-size:15px;padding:14px;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:8px">
+        <span>👆 Entrar com biometria</span>
+      </button>
+    </div>
   </div>
 </section>
 <div id="app" hidden>
@@ -268,12 +276,54 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
     $('lista').innerHTML = lista.map(function (eq) {
       var s = statusDe(eq);
       var ult = eq.ultima || {};
-      return '<button type="button" class="card equip ' + (s.alarmado ? 'alarm' : s.online ? '' : 'off') + '" data-mac="' + esc(eq.mac) + '">'
-        + '<span class="temp ' + (s.alarmado ? 'bad' : s.online ? 'ok' : 'muted') + '">' + fmtTemp(ult.temp) + '</span>'
-        + '<h3>' + esc(eq.nome || eq.mac) + ' ' + selo(eq) + '</h3>'
-        + '<div class="meta">' + esc((eq.unidades && eq.unidades.nome_unidade) || 'Sem unidade') + ' · ' + esc((eq.setores && eq.setores.nome_setor) || 'Sem setor') + '<br>'
-        + esc(eq.tipo || '') + (eq.numero_serie ? ' · Série ' + esc(eq.numero_serie) : '') + ' · Tolerância ' + eq.faixa.min + '°C a ' + eq.faixa.max + '°C<br>'
-        + 'Umidade ' + fmtPct(ult.hum) + ' · Bateria ' + fmtPct(bateriaPct(ult.batt)) + ' · Última leitura: ' + fmtHora(ult.ts) + '</div></button>';
+      var tempClass = s.alarmado ? 'background:#fee2e2;color:#b91c1c;' : (s.online ? 'background:#dcfce7;color:#15803d;' : 'background:#f1f5f9;color:#64748b;');
+      var humBg = 'background:#e0f2fe;color:#0369a1;';
+      var battStr = bateriaPct(ult.batt) != null ? fmtPct(bateriaPct(ult.batt)) : '--';
+
+      var statusBadge = s.alarmado
+        ? '<span class="badge badge-alarm" style="animation: pulse 1.5s cubic-bezier(0.4,0,0.6,1) infinite;">ALARMADO</span>'
+        : (s.online ? '<span class="badge badge-on">ONLINE</span>' : '<span class="badge badge-off">OFFLINE</span>');
+
+      return '<button type="button" class="card" data-mac="' + esc(eq.mac) + '" style="padding:0;overflow:hidden;text-align:left;width:100%;margin-bottom:12px">'
+        + '<div style="height:6px;' + (s.alarmado ? 'background:#ef4444' : (s.online ? 'background:#22c55e' : 'background:#94a3b8')) + '"></div>'
+        + '<div style="padding:16px">'
+        + '  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px">'
+        + '    <div>'
+        + (eq.tipo ? '      <span class="badge" style="background:#e0fafa;color:#00a4a6;margin-bottom:4px;display:inline-block">' + esc(eq.tipo) + '</span>' : '')
+        + '      <h3 style="margin:2px 0 0;font-size:17px;font-weight:900;color:#0f172a">' + esc(eq.nome || eq.mac) + '</h3>'
+        + '    </div>'
+        + '    ' + statusBadge
+        + '  </div>'
+        + '  <div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:12px;text-transform:uppercase">'
+        + (eq.modelo ? esc(eq.modelo) + ' · ' : '') + (eq.numero_serie ? 'Série ' + esc(eq.numero_serie) : 'MAC ' + esc(eq.mac))
+        + '  </div>'
+        + '  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">'
+        + '    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:8px 10px">'
+        + '      <div style="font-size:9px;font-weight:800;color:#94a3b8;text-transform:uppercase">Unidade / Local</div>'
+        + '      <div style="font-size:11px;font-weight:800;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc((eq.unidades && eq.unidades.nome_unidade) || 'Sem unidade') + '</div>'
+        + '    </div>'
+        + '    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:8px 10px">'
+        + '      <div style="font-size:9px;font-weight:800;color:#94a3b8;text-transform:uppercase">Setor</div>'
+        + '      <div style="font-size:11px;font-weight:800;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc((eq.setores && eq.setores.nome_setor) || 'Geral') + '</div>'
+        + '    </div>'
+        + '  </div>'
+        + '  <div style="display:grid;grid-template-columns:' + (ult.hum != null ? '1fr 1fr' : '1fr') + ';gap:8px;margin-bottom:12px">'
+        + '    <div style="border-radius:16px;padding:12px;text-align:center;' + tempClass + '">'
+        + '      <div style="font-size:9px;font-weight:900;text-transform:uppercase;opacity:0.8">Temperatura</div>'
+        + '      <div style="font-size:24px;font-weight:900;line-height:1.2">' + fmtTemp(ult.temp) + '</div>'
+        + '    </div>'
+        + (ult.hum != null ?
+          '    <div style="border-radius:16px;padding:12px;text-align:center;' + humBg + '">'
+        + '      <div style="font-size:9px;font-weight:900;text-transform:uppercase;opacity:0.8">Umidade</div>'
+        + '      <div style="font-size:24px;font-weight:900;line-height:1.2">' + fmtPct(ult.hum) + '</div>'
+        + '    </div>' : '')
+        + '  </div>'
+        + '  <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;color:#64748b;padding-top:8px;border-top:1px solid #f1f5f9">'
+        + '    <span>Última leitura: ' + fmtHora(ult.ts) + '</span>'
+        + '    <span>Bateria: ' + battStr + '</span>'
+        + '  </div>'
+        + '</div>'
+        + '</button>';
     }).join('');
     $('lista').querySelectorAll('[data-mac]').forEach(function (el) {
       el.addEventListener('click', function () { abrirDetalhe(el.dataset.mac); });
@@ -312,25 +362,52 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
     }).join('');
   }
   function renderPerfil() {
-    var push = ('Notification' in window && 'serviceWorker' in navigator)
-      ? 'Preparação: navegador suporta, ativação em etapa própria'
-      : 'Preparação: não suportado neste navegador';
-    var bio = (window.PublicKeyCredential)
-      ? 'Preparação: aparelho pode suportar, ativação em etapa própria'
-      : 'Preparação: não suportado neste navegador';
+    var mapa = {};
+    equipamentos.forEach(function (eq) {
+      if (eq.unidade_id) {
+        var id = String(eq.unidade_id);
+        var nomeUni = (eq.unidades && eq.unidades.nome_unidade) || 'Unidade';
+        if (!mapa[id]) mapa[id] = { nome: nomeUni, count: 0 };
+        mapa[id].count++;
+      }
+    });
+
+    var unidadesHtml = Object.keys(mapa).map(function (id) {
+      return '<div class="row" style="padding:10px 0;border-bottom:1px solid #f1f5f9">'
+        + '  <div style="display:flex;align-items:center;gap:10px">'
+        + '    <div style="width:36px;height:36px;background:#e0fafa;color:#00a4a6;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:16px">🏢</div>'
+        + '    <div style="text-align:left"><b style="font-size:13px;color:#0f172a">' + esc(mapa[id].nome) + '</b><br><small style="color:#64748b">acesso liberado</small></div>'
+        + '  </div>'
+        + '  <div style="text-align:right"><b style="font-size:15px;color:#0f172a">' + mapa[id].count + '</b><br><small style="color:#64748b">equip.</small></div>'
+        + '</div>';
+    }).join('');
+
+    var nomeUser = esc((usuario && usuario.nome) || 'Usuário');
+    var emailUser = esc((usuario && usuario.email) || '--');
+    var nivelUser = esc((usuario && usuario.nivel) || 'CONSULTA').toUpperCase();
+    var avatarInitial = (nomeUser.charAt(0) || 'U').toUpperCase();
+
     $('perfil').innerHTML =
-      '<div class="kv"><span>Nome</span><b>' + esc((usuario && usuario.nome) || '--') + '</b></div>'
-      + '<div class="kv"><span>E-mail</span><b>' + esc((usuario && usuario.email) || '--') + '</b></div>'
-      + '<div class="kv"><span>Nível</span><b>' + esc((usuario && usuario.nivel) || '--') + '</b></div>'
-      + '<div class="kv"><span>Acesso</span><b>' + (isMaster() ? 'Todas as unidades (master)' : equipamentos.length + ' equipamento(s) visível(is)') + '</b></div>'
-      + '<div class="kv"><span>Unidade padrão</span><b>Salva neste aparelho ao filtrar</b></div>'
-      + '<div class="kv"><span>Versão</span><b>' + VERSAO + ' · somente leitura</b></div>'
-      + '<div class="kv"><span>Suporte 4mall</span><b>Seg a Sex, horário comercial</b></div>'
-      + '<p><a class="whats" href="https://wa.me/5511966831331" target="_blank" rel="noopener">Falar com a 4mall no WhatsApp</a></p>'
-      + '<div class="kv"><span>Notificações push</span><b>' + push + '</b></div>'
-      + '<div class="kv"><span>Biometria</span><b>' + bio + '</b></div>'
-      + '<p><small>Push e biometria ainda não estão ativos aqui e não alteram sino, alarmes ou e-mail.</small></p>'
-      + '<p><button class="primary" id="btnSair" type="button">Sair</button></p>';
+      '<div class="card" style="text-align:center;padding:24px;margin-bottom:16px">'
+      + '  <div style="width:64px;height:64px;background:#05473c;color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;margin:0 auto 12px">' + avatarInitial + '</div>'
+      + '  <h3 style="margin:0;font-size:18px;font-weight:900;color:#0f172a">' + nomeUser + '</h3>'
+      + '  <div style="font-size:13px;color:#64748b;margin:4px 0 12px">' + emailUser + '</div>'
+      + '  <span class="badge" style="background:#dcfce7;color:#15803d;font-size:11px;padding:4px 12px">' + nivelUser + '</span>'
+      + '</div>'
+
+      + '<h3 style="font-size:15px;font-weight:900;margin:16px 0 8px;color:#05473c">Unidades liberadas</h3>'
+      + '<div class="card" style="margin-bottom:16px">'
+      + (unidadesHtml || '<div class="vazio">Nenhuma unidade vinculada.</div>')
+      + '</div>'
+
+      + '<h3 style="font-size:15px;font-weight:900;margin:16px 0 8px;color:#05473c">Aplicativo</h3>'
+      + '<div class="card" style="margin-bottom:16px">'
+      + '  <div class="kv"><span>Versão do aplicativo</span><b>Mobile v3 · 3.0.0</b></div>'
+      + '  <div class="kv" style="border:0"><span>Suporte 4mall</span><a href="https://wa.me/5511966831331" target="_blank" rel="noopener" style="color:#065043;font-weight:800;text-decoration:none">Falar com a equipe de suporte ›</a></div>'
+      + '</div>'
+
+      + '<button type="button" id="btnSair" style="width:100%;background:#fff;border:2px solid #fee2e2;color:#ef4444;font-weight:800;font-size:15px;padding:14px;border-radius:16px;cursor:pointer">Sair da conta</button>';
+
     $('btnSair').addEventListener('click', sair);
   }
   function salvarCache() {
@@ -511,8 +588,8 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
   }
   function buscarPerfil(session) {
     var email = session && session.user && session.user.email;
-    var cols = 'id, nome, email, nivel, cargo, unidade_id, unidades_ids, setores_ids, setor, whatsapp';
-    var colsSemCargo = 'id, nome, email, nivel, unidade_id, unidades_ids, setores_ids, whatsapp';
+    var cols = 'id, nome, email, nivel, cargo, unidade_id, unidades_ids, setores_ids, setor';
+    var colsSemCargo = 'id, nome, email, nivel, unidade_id, unidades_ids, setores_ids';
     function porEmail(c) { return supabase.from('usuarios').select(c).eq('email', email).maybeSingle(); }
     function porId(c) { return supabase.from('usuarios').select(c).eq('id', session.user.id).maybeSingle(); }
     return comTimeout(porEmail(cols), 15000, 'Tempo esgotado ao buscar seu usuário. Verifique a conexão e tente de novo.')
@@ -544,7 +621,9 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
           })));
         } catch (e) { console.warn('localStorage:', e); }
         $('login').hidden = true;
+        $('login').style.display = 'none';
         $('app').hidden = false;
+        $('app').style.display = 'block';
         erroLogin('');
         renderPerfil();
         carregarDados().catch(function (e) {
@@ -623,7 +702,9 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
     try { localStorage.removeItem('usuarioLogado'); } catch (e) {}
     var voltar = function () {
       $('app').hidden = true;
+      $('app').style.display = 'none';
       $('login').hidden = false;
+      $('login').style.display = 'flex';
       erroLogin('');
       statusLogin('Sessão encerrada. Use o mesmo e-mail e senha do painel.');
     };
