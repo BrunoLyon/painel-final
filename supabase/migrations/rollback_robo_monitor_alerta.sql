@@ -1,114 +1,42 @@
--- ============================================================
--- ROLLBACK PRODUÇÃO: robo_monitor_alerta()
--- Execute no SQL Editor do Supabase para reverter.
--- ============================================================
-
 CREATE OR REPLACE FUNCTION public.robo_monitor_alerta()
-RETURNS trigger AS $$
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+AS $function$
 DECLARE
-    v_eq RECORD;
-    v_config RECORD;
-    v_range RECORD;
-    v_unidade RECORD;
-    v_min_efetivo NUMERIC;
-    v_max_efetivo NUMERIC;
-    v_fora_do_limite BOOLEAN := FALSE;
-    v_cooldown_ms BIGINT;
-    v_ultimo_alerta BIGINT;
-    v_lista_emails TEXT[] := ARRAY[]::TEXT[];
-    v_email_item TEXT;
-    v_data_hora_fmt TEXT;
-    v_html_content TEXT;
+    v_ativo BOOLEAN; v_range_min DECIMAL; v_range_max DECIMAL;
+    v_cooldown INT; v_contatos_globais JSONB; v_eq_ativo BOOLEAN;
+    v_eq_nome TEXT; v_eq_serie TEXT; v_eq_tipo TEXT; v_unidade TEXT; v_setor TEXT;
+    v_last_alert BIGINT; v_emails_unidade TEXT; v_email_item TEXT; v_html_alerta TEXT; v_hora_sp TEXT;
 BEGIN
-    SELECT * INTO v_eq FROM public.equipamentos WHERE UPPER(mac) = UPPER(NEW.mac) LIMIT 1;
-    IF NOT FOUND OR v_eq.alarm_enabled = FALSE THEN
-        RETURN NEW;
-    END IF;
-
-    SELECT * INTO v_config FROM public.config_alarmes LIMIT 1;
-    IF NOT FOUND OR v_config.ativo = FALSE THEN
-        RETURN NEW;
-    END IF;
-
-    SELECT * INTO v_range FROM public.ranges_equipamentos WHERE UPPER(nome_perfil) = UPPER(v_eq.tipo) LIMIT 1;
-    IF FOUND THEN
-        v_min_efetivo := v_range.temp_min::NUMERIC;
-        v_max_efetivo := v_range.temp_max::NUMERIC;
-    ELSE
-        v_min_efetivo := v_config.temp_min::NUMERIC;
-        v_max_efetivo := v_config.temp_max::NUMERIC;
-    END IF;
-
-    IF NEW.temp < LEAST(v_min_efetivo, v_max_efetivo) OR NEW.temp > GREATEST(v_min_efetivo, v_max_efetivo) THEN
-        v_fora_do_limite := TRUE;
-    END IF;
-
-    IF NOT v_fora_do_limite THEN
-        RETURN NEW;
-    END IF;
-
-    v_cooldown_ms := COALESCE(v_config.cooldown_minutos, 60) * 60 * 1000;
-    v_ultimo_alerta := COALESCE(v_eq.last_alert_at, 0);
-
-    IF (NEW.ts - v_ultimo_alerta) <= v_cooldown_ms THEN
-        RETURN NEW;
-    END IF;
-
-    UPDATE public.equipamentos SET last_alert_at = NEW.ts WHERE id = v_eq.id;
-
-    -- Fonte 1: Contatos Globais
-    IF v_config.contatos IS NOT NULL THEN
-        FOR v_email_item IN
-            SELECT LOWER(TRIM(elem->>'email'))
-            FROM jsonb_array_elements(v_config.contatos) AS elem
-        LOOP
-            IF v_email_item LIKE '%@%' AND NOT (v_email_item = ANY(v_lista_emails)) THEN
-                v_lista_emails := array_append(v_lista_emails, v_email_item);
-            END IF;
-        END LOOP;
-    END IF;
-
-    -- Fonte 2: E-mails Notificação da Unidade
-    IF v_eq.unidade_id IS NOT NULL THEN
-        SELECT * INTO v_unidade FROM public.unidades WHERE id = v_eq.unidade_id;
-        IF FOUND AND v_unidade.emails_notificacao IS NOT NULL AND v_unidade.emails_notificacao <> '' THEN
-            FOR v_email_item IN SELECT unnest(string_to_array(v_unidade.emails_notificacao, ',')) LOOP
-                v_email_item := LOWER(TRIM(v_email_item));
-                IF v_email_item LIKE '%@%' AND NOT (v_email_item = ANY(v_lista_emails)) THEN
-                    v_lista_emails := array_append(v_lista_emails, v_email_item);
+    SELECT ativo, temp_min, temp_max, cooldown_minutos, contatos INTO v_ativo, v_range_min, v_range_max, v_cooldown, v_contatos_globais FROM public.config_alarmes WHERE id = 'configuracoes_gerais';
+    IF v_ativo IS NOT TRUE THEN RETURN NEW; END IF;
+    SELECT e.alarm_enabled, e.nome, e.numero_serie, e.tipo, u.nome_unidade, s.nome_setor, COALESCE(e.last_alert_at, 0), COALESCE(r.temp_min, v_range_min, 2.0), COALESCE(r.temp_max, v_range_max, 8.0), u.emails_notificacao
+    INTO v_eq_ativo, v_eq_nome, v_eq_serie, v_eq_tipo, v_unidade, v_setor, v_last_alert, v_range_min, v_range_max, v_emails_unidade
+    FROM public.equipamentos e
+    LEFT JOIN public.ranges_equipamentos r ON (e.perfil_range_id = r.id OR e.tipo = r.nome_perfil)
+    LEFT JOIN public.unidades u ON e.unidade_id = u.id
+    LEFT JOIN public.setores s ON e.setor_id = s.id
+    WHERE e.mac = NEW.mac;
+    IF v_eq_ativo IS NOT TRUE THEN RETURN NEW; END IF;
+    v_hora_sp := to_char(to_timestamp(NEW.ts / 1000) - interval '3 hours', 'DD/MM/YYYY HH24:MI:SS');
+    IF (NEW.temp < v_range_min OR NEW.temp > v_range_max) AND (NEW.ts - v_last_alert > (COALESCE(v_cooldown, 60) * 60 * 1000)) THEN
+        UPDATE public.equipamentos SET last_alert_at = NEW.ts WHERE mac = NEW.mac;
+        v_html_alerta := '<div style="font-family: sans-serif; color: #1e293b; background-color: #ffffff; max-width: 600px; margin: 20px auto; border: 1px solid #e2e8f0; border-left: 8px solid #00a4a6; border-radius: 0 20px 20px 0; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); overflow: hidden;"><div style="padding: 40px;"><h2 style="margin: 0; font-size: 20px; font-weight: 900; color: #0f172a; text-transform: uppercase;">RELATÓRIO TÉCNICO</h2><p style="margin: 5px 0 0 0; font-size: 13px; color: #00a4a6; font-weight: 800;">4MALL SOLUTIONS</p><p style="margin: 2px 0 0 0; font-size: 12px; color: #64748b; font-weight: bold;">' || v_hora_sp || '</p><p style="font-size: 15px; line-height: 1.6; color: #475569;">O sistema identificou que o ativo <b>' || COALESCE(v_eq_nome, NEW.mac) || '</b> excedeu os limites operacionais estabelecidos.</p><table style="width: 100%; border-collapse: collapse;"><tr><td style="padding: 8px 0; font-size: 11px; font-weight: 800; color: #94a3b8; text-transform: uppercase;">Equipamento</td><td style="padding: 8px 0; font-size: 13px; font-weight: 700; color: #0f172a; text-align: right;">' || COALESCE(v_eq_tipo, 'N/I') || '</td></tr><tr><td style="padding: 8px 0; font-size: 11px; font-weight: 800; color: #94a3b8; text-transform: uppercase;">Nº de Série</td><td style="padding: 8px 0; font-size: 13px; font-weight: 700; color: #0f172a; text-align: right;">' || COALESCE(v_eq_serie, 'N/I') || '</td></tr><tr><td style="padding: 8px 0; font-size: 11px; font-weight: 800; color: #94a3b8; text-transform: uppercase;">Unidade / Setor</td><td style="padding: 8px 0; font-size: 13px; font-weight: 700; color: #0f172a; text-align: right;">' || COALESCE(v_unidade, 'Geral') || ' / ' || COALESCE(v_setor, '--') || '</td></tr><tr><td style="padding: 8px 0; font-size: 12px; font-weight: 800; color: #475569; text-transform: uppercase;">Temperatura Atual</td><td style="padding: 8px 0; font-size: 26px; font-weight: 900; color: #ef4444; text-align: right;">' || ROUND(NEW.temp::numeric, 1) || '°C</td></tr><tr><td style="padding: 8px 0; font-size: 11px; font-weight: 800; color: #94a3b8; text-transform: uppercase;">Tolerância</td><td style="padding: 8px 0; font-size: 13px; font-weight: 800; color: #1e293b; text-align: right;">' || v_range_min || '°C à ' || v_range_max || '°C</td></tr></table><p style="font-size: 11px; color: #94a3b8; margin-top: 40px; text-align: center; font-style: italic;">4mall Solutions - Qualidade e Cadeia de Frio.</p></div></div>';
+        IF v_contatos_globais IS NOT NULL AND jsonb_array_length(v_contatos_globais) > 0 THEN
+            FOR v_email_item IN SELECT (jsonb_array_elements(v_contatos_globais)->>'email') LOOP
+                IF v_email_item IS NOT NULL AND v_email_item != '' THEN
+                    INSERT INTO public.fila_emails (para, assunto, conteudo_html) VALUES (v_email_item, '🚨 ALERTA TÉCNICO: ' || COALESCE(v_eq_nome, NEW.mac), v_html_alerta);
+                END IF;
+            END LOOP;
+        END IF;
+        IF v_emails_unidade IS NOT NULL AND v_emails_unidade != '' THEN
+            FOR v_email_item IN SELECT unnest(string_to_array(v_emails_unidade, ',')) LOOP
+                IF trim(v_email_item) != '' THEN
+                    INSERT INTO public.fila_emails (para, assunto, conteudo_html) VALUES (trim(v_email_item), '🚨 ALERTA UNIDADE: ' || COALESCE(v_eq_nome, NEW.mac), v_html_alerta);
                 END IF;
             END LOOP;
         END IF;
     END IF;
-
-    IF array_length(v_lista_emails, 1) IS NULL THEN
-        RETURN NEW;
-    END IF;
-
-    v_data_hora_fmt := TO_CHAR(TO_TIMESTAMP(NEW.ts / 1000) AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI:SS');
-
-    v_html_content := '<div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 600px; margin: 0 auto; border: 1px solid #cbd5e1; border-left: 8px solid #00a4a6; border-radius: 12px; padding: 24px;">'
-        || '<h2 style="color: #0f172a; margin-top: 0;">🚨 ALERTA TÉCNICO DE TEMPERATURA</h2>'
-        || '<p>O sistema de monitoramento identificou um desvio de temperatura no ativo <b>' || COALESCE(v_eq.nome, v_eq.mac) || '</b>.</p>'
-        || '<table style="width: 100%; border-collapse: collapse; margin: 16px 0;">'
-        || '<tr><td style="padding: 6px; font-weight: bold;">Ativo:</td><td style="padding: 6px;">' || COALESCE(v_eq.nome, '--') || '</td></tr>'
-        || '<tr><td style="padding: 6px; font-weight: bold;">MAC:</td><td style="padding: 6px;">' || v_eq.mac || '</td></tr>'
-        || '<tr><td style="padding: 6px; font-weight: bold;">Temperatura Registrada:</td><td style="padding: 6px; color: #ef4444; font-weight: bold; font-size: 16px;">' || ROUND(NEW.temp::numeric, 1) || ' °C</td></tr>'
-        || '<tr><td style="padding: 6px; font-weight: bold;">Faixa de Tolerância:</td><td style="padding: 6px;">' || ROUND(v_min_efetivo, 1) || ' °C a ' || ROUND(v_max_efetivo, 1) || ' °C</td></tr>'
-        || '<tr><td style="padding: 6px; font-weight: bold;">Data/Hora:</td><td style="padding: 6px;">' || v_data_hora_fmt || '</td></tr>'
-        || '</table>'
-        || '<p style="font-size: 11px; color: #64748b; text-align: center;">4MALL SOLUTIONS - Gestão de Qualidade e Cadeia de Frio</p>'
-        || '</div>';
-
-    FOREACH v_email_item IN ARRAY v_lista_emails LOOP
-        INSERT INTO public.fila_emails (para, assunto, conteudo_html)
-        VALUES (
-            v_email_item,
-            '🚨 ALERTA TÉCNICO: ' || COALESCE(v_eq.nome, v_eq.mac) || ' em desvio (' || ROUND(NEW.temp::numeric, 1) || '°C)',
-            v_html_content
-        );
-    END LOOP;
-
     RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+END; $function$;
