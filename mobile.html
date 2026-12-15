@@ -3,27 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>4MALL Mobile v3</title>
+<title>4MALL MOBILE</title>
 <link rel="icon" type="image/jpeg" href="./icon-192.jpg">
 <link rel="apple-touch-icon" href="./icon-512.jpg">
 <link rel="manifest" href="./manifest.webmanifest">
-<meta name="theme-color" content="#00a4a6">
+<meta name="theme-color" content="#05473c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="4mall">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f1f5f9;color:#0f172a}
-.brand{color:#00a4a6}
-header{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid #e2e8f0;padding:14px 16px;display:flex;align-items:center;gap:12px}
-.logo{width:42px;height:42px;border-radius:12px;background:#00a4a6;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;flex:none}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#eef4f2;color:#0f172a}
+.brand{color:#065043}
+header{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,#04372f,#05473c);color:#fff;border-bottom:1px solid #04372f;padding:14px 16px;display:flex;align-items:center;gap:12px}
+header small{color:#c7e8e2}.sync{font-size:12px;color:#c7e8e2}
+.logo{width:42px;height:42px;border-radius:12px;background:#065043;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;flex:none;overflow:hidden}
+.logo img{width:100%;height:100%;object-fit:cover;display:block}
 main{max-width:560px;margin:0 auto;padding:16px 16px 96px}
-.card{background:#fff;border:1px solid #e2e8f0;border-radius:24px;padding:16px;box-shadow:0 1px 3px rgba(15,23,42,.05)}
+.card{background:#fff;border:1px solid #dbe7e3;border-radius:24px;padding:16px;box-shadow:0 1px 3px rgba(4,55,47,.08)}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:14px 0}
 .stat{text-align:center;padding:14px 6px}.stat b{display:block;font-size:26px}.stat span{font-size:11px;font-weight:800;text-transform:uppercase;color:#64748b}
 input,select{width:100%;padding:13px 14px;border:1px solid #cbd5e1;border-radius:16px;font-size:15px;background:#fff;margin:6px 0 12px}
 button{cursor:pointer;border:0;font-family:inherit}
-.primary{width:100%;background:#00a4a6;color:#fff;font-weight:800;font-size:16px;padding:15px;border-radius:16px}
+.primary{width:100%;background:#065043;color:#fff;font-weight:800;font-size:16px;padding:15px;border-radius:16px}
 .primary:disabled{opacity:.6}
 .equip{position:relative;overflow:hidden;margin-bottom:12px;cursor:pointer;text-align:left;width:100%}
 .equip:before{content:"";position:absolute;left:0;top:0;bottom:0;width:8px;background:#22c55e}
@@ -32,32 +34,38 @@ button{cursor:pointer;border:0;font-family:inherit}
 .temp{float:right;font-size:26px;font-weight:900}.ok{color:#16a34a}.bad{color:#ef4444}.muted{color:#64748b}
 .badge{display:inline-block;font-size:10px;font-weight:900;letter-spacing:.05em;border-radius:999px;padding:3px 8px;vertical-align:middle}
 .badge-alarm{background:#fee2e2;color:#b91c1c}.badge-on{background:#dcfce7;color:#15803d}.badge-off{background:#e2e8f0;color:#475569}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid #e2e8f0;display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid #dbe7e3;display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom)}
 nav button{background:none;padding:10px 0 8px;font-size:12px;font-weight:700;color:#64748b}nav button .ico{display:block;font-size:20px;margin-bottom:2px}
-nav button.active{color:#00a4a6}
+nav button.active{color:#065043}
 .view{display:none}.view.active{display:block}
-h2{font-size:20px;margin:6px 0 12px}h1{font-size:22px;margin:0}
+h2{font-size:20px;margin:6px 0 12px;color:#05473c}h1{font-size:22px;margin:0}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .alert{margin-bottom:10px;border-left:8px solid #ef4444;cursor:pointer}
-.back{background:#e0fafa;color:#008a8c;font-weight:800;border-radius:999px;padding:8px 14px;margin-bottom:12px}
-.kv{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #f1f5f9;font-size:14px}.kv span{color:#64748b}
-#login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.back{background:#e6f2ef;color:#065043;font-weight:800;border-radius:999px;padding:8px 14px;margin-bottom:12px}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #eef4f2;font-size:14px}.kv span{color:#64748b}
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(180deg,#04372f,#05473c 55%,#eef4f2 55%)}
 #login .card{width:100%;max-width:400px;padding:28px 24px;text-align:center}
 label{display:block;text-align:left;font-size:13px;font-weight:700;color:#475569}
 small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fecaca;border-radius:14px;padding:11px 13px;font-size:14px;text-align:left;margin:10px 0}
 .vazio{text-align:center;color:#64748b;padding:28px 16px}
+.offline{background:#fef3c7;color:#92400e;border-bottom:1px solid #fde68a;padding:10px 16px;font-size:13px;font-weight:700;text-align:center}
+.whats{display:block;text-align:center;text-decoration:none;background:#065043;color:#fff;font-weight:800;font-size:16px;padding:15px;border-radius:16px}
 </style>
 </head>
 <body>
-<!-- Mobile v3 REAL, somente leitura. Tabelas/colunas conferidas no codigo do painel:
+<!-- Mobile v3, somente leitura. Consultas conferidas no painel, sem tabela inventada:
      historico(mac,temp,ts); equipamentos(last_temp,last_hum,last_batt,last_ts);
-     gateways_kkm ordenada por gmac; usuarios pelo e-mail (loginService).
-     Sem resumo diario. Nao altera sino, aba de alarmes, e-mail nem outro arquivo. -->
+     gateways_kkm ordenada por gmac; usuarios pelo e-mail (loginService). -->
 <section id="login">
   <div class="card">
-    <div class="logo" style="margin:0 auto 12px">4</div>
-    <h1>4MALL <span class="brand">Mobile v3</span></h1>
-    <p class="muted">Entre com a sua conta do painel.</p>
+    <div style="display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:8px">
+      <div class="logo" style="width:56px;height:56px"><img src="./icon-192.jpg" alt="Logo 4mall"></div>
+      <div style="text-align:left">
+        <div style="font-size:22px;font-weight:900;letter-spacing:.02em;color:#05473c">4MALL <span class="brand">MOBILE</span></div>
+        <div class="muted" style="font-size:13px">Acesso ao Painel</div>
+      </div>
+    </div>
+    <p class="muted" style="margin:4px 0 0">Monitoramento e rastreio de ativos</p>
     <div id="loginErro" class="erro" hidden></div>
     <form id="loginForm" novalidate>
       <label>E-mail<input id="email" type="email" autocomplete="username" placeholder="seu@email.com"></label>
@@ -65,13 +73,19 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
       <button class="primary" id="btnEntrar" type="submit">Entrar</button>
     </form>
     <p><small id="loginStatus">Use o mesmo e-mail e senha do painel.</small></p>
+    <p><a class="whats" href="https://wa.me/5511966831331" target="_blank" rel="noopener">Falar com a 4mall no WhatsApp</a></p>
   </div>
 </section>
 <div id="app" hidden>
 <header>
-  <div class="logo">4</div>
-  <div><h1 style="font-size:18px">4MALL Monitoramento</h1><small id="atualizadoEm">Carregando dados reais…</small></div>
+  <div class="logo"><img src="./icon-192.jpg" alt="Logo 4mall"></div>
+  <div>
+    <h1 style="font-size:18px;letter-spacing:.02em">4MALL MOBILE</h1>
+    <div class="sync">Monitoramento e rastreio de ativos</div>
+    <small id="atualizadoEm">Última sincronização: carregando…</small>
+  </div>
 </header>
+<div id="avisoOffline" class="offline" hidden>Você está offline. Mostrando a última leitura salva neste aparelho.</div>
 <main>
   <section id="view-inicio" class="view active">
     <h2>Início</h2>
@@ -120,6 +134,7 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
   var detalheMac = null;
   var timer = null;
   var ONLINE_MS = 16 * 60 * 1000;
+  var VERSAO = 'Mobile v3 · 1.1.0';
 
   function $(id) { return document.getElementById(id); }
   function esc(v) {
@@ -157,6 +172,13 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
     var msg = ev.reason && ev.reason.message ? ev.reason.message : String(ev.reason || 'erro desconhecido');
     if (!$('app') || $('app').hidden) erroLogin('Erro: ' + msg);
   });
+  window.addEventListener('offline', function () {
+    if (!$('app').hidden) $('avisoOffline').hidden = false;
+  });
+  window.addEventListener('online', function () {
+    $('avisoOffline').hidden = true;
+    if (usuario && supabase) carregarDados().catch(function (e) { console.error(e); });
+  });
 
   function carregarSupabase() {
     if (supabase) return Promise.resolve(supabase);
@@ -171,14 +193,13 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
         throw new Error('Não foi possível carregar js/supabase-config.js: ' + (e && e.message ? e.message : e));
       });
   }
-
   function parseIds(v) {
     if (Array.isArray(v)) return v.map(String).filter(Boolean);
     if (typeof v === 'string' && v.trim()) {
       try {
         var p = JSON.parse(v);
         if (Array.isArray(p)) return p.map(String).filter(Boolean);
-      } catch (e) { /* segue para split */ }
+      } catch (e) {}
       return v.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
     }
     return [];
@@ -230,7 +251,6 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
     });
     window.scrollTo(0, 0);
   }
-
   function renderLista() {
     var q = $('busca').value.trim().toLowerCase();
     var u = $('filtroUnidade').value;
@@ -292,14 +312,55 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
     }).join('');
   }
   function renderPerfil() {
+    var push = ('Notification' in window && 'serviceWorker' in navigator)
+      ? 'Preparação: navegador suporta, ativação em etapa própria'
+      : 'Preparação: não suportado neste navegador';
+    var bio = (window.PublicKeyCredential)
+      ? 'Preparação: aparelho pode suportar, ativação em etapa própria'
+      : 'Preparação: não suportado neste navegador';
     $('perfil').innerHTML =
       '<div class="kv"><span>Nome</span><b>' + esc((usuario && usuario.nome) || '--') + '</b></div>'
       + '<div class="kv"><span>E-mail</span><b>' + esc((usuario && usuario.email) || '--') + '</b></div>'
       + '<div class="kv"><span>Nível</span><b>' + esc((usuario && usuario.nivel) || '--') + '</b></div>'
       + '<div class="kv"><span>Acesso</span><b>' + (isMaster() ? 'Todas as unidades (master)' : equipamentos.length + ' equipamento(s) visível(is)') + '</b></div>'
-      + '<div class="kv"><span>Versão</span><b>Mobile v3 · somente leitura</b></div>'
+      + '<div class="kv"><span>Unidade padrão</span><b>Salva neste aparelho ao filtrar</b></div>'
+      + '<div class="kv"><span>Versão</span><b>' + VERSAO + ' · somente leitura</b></div>'
+      + '<div class="kv"><span>Suporte 4mall</span><b>Seg a Sex, horário comercial</b></div>'
+      + '<p><a class="whats" href="https://wa.me/5511966831331" target="_blank" rel="noopener">Falar com a 4mall no WhatsApp</a></p>'
+      + '<div class="kv"><span>Notificações push</span><b>' + push + '</b></div>'
+      + '<div class="kv"><span>Biometria</span><b>' + bio + '</b></div>'
+      + '<p><small>Push e biometria ainda não estão ativos aqui e não alteram sino, alarmes ou e-mail.</small></p>'
       + '<p><button class="primary" id="btnSair" type="button">Sair</button></p>';
     $('btnSair').addEventListener('click', sair);
+  }
+  function salvarCache() {
+    if (!navigator.onLine || !equipamentos.length) return;
+    try {
+      localStorage.setItem('mobileV3Cache', JSON.stringify({
+        q: Date.now(), u: usuario, e: equipamentos, g: listaGateways,
+        a: alertasHoje.map(function (x) { return { mac: x.eq.mac, temp: x.temp, ts: x.ts }; })
+      }));
+    } catch (e) {}
+  }
+  function mostrarCache() {
+    try {
+      var c = JSON.parse(localStorage.getItem('mobileV3Cache') || 'null');
+      if (!c || !c.e || !c.e.length) return false;
+      usuario = c.u || usuario;
+      equipamentos = c.e;
+      listaGateways = c.g || [];
+      alertasHoje = (c.a || []).map(function (x) {
+        var eq = null;
+        equipamentos.forEach(function (e) { if (e.mac === x.mac) eq = e; });
+        return eq ? { eq: eq, temp: x.temp, ts: x.ts } : null;
+      }).filter(Boolean);
+      $('login').hidden = true;
+      $('app').hidden = false;
+      renderTudo();
+      $('avisoOffline').hidden = false;
+      $('atualizadoEm').textContent = 'Última sincronização salva: ' + new Date(c.q).toLocaleString('pt-BR') + ' · modo offline';
+      return true;
+    } catch (e) { return false; }
   }
   function renderTudo() {
     var sel = $('filtroUnidade');
@@ -311,11 +372,14 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
     sel.innerHTML = '<option value="">Todas as unidades</option>' + Object.keys(mapa).map(function (id) {
       return '<option value="' + esc(id) + '">' + esc(mapa[id]) + '</option>';
     }).join('');
-    sel.value = mapa[atual] ? atual : '';
+    var padrao = '';
+    try { padrao = localStorage.getItem('unidadePadraoMobile') || ''; } catch (e) {}
+    sel.value = mapa[atual] ? atual : (mapa[padrao] ? padrao : '');
     renderLista(); renderAlertas(); renderGateways(); renderPerfil();
-    $('atualizadoEm').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR') + ' · a cada 60s';
+    salvarCache();
+    if (navigator.onLine) $('avisoOffline').hidden = true;
+    $('atualizadoEm').textContent = 'Última sincronização: ' + new Date().toLocaleString('pt-BR') + ' · atualiza a cada 60s';
   }
-
   function carregarDados() {
     var un = unidadesPermitidas();
     var qEq = supabase.from('equipamentos').select('*, unidades(nome_unidade), setores(nome_setor)').order('nome');
@@ -377,7 +441,6 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
         });
     });
   }
-
   function grafico24h(eq, pontos) {
     if (!pontos.length) return '<div class="vazio">Sem leituras nas últimas 24 horas.</div>';
     var passo = Math.max(1, Math.floor(pontos.length / 240));
@@ -392,10 +455,10 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
       return (i ? 'L' : 'M') + X(p.ts).toFixed(1) + ' ' + Y(Number(p.temp)).toFixed(1);
     }).join(' ');
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Gráfico de temperatura das últimas 24 horas">'
-      + '<rect x="' + P + '" y="' + Y(eq.faixa.max) + '" width="' + (W - 2 * P) + '" height="' + Math.max(0, Y(eq.faixa.min) - Y(eq.faixa.max)) + '" fill="#e0fafa"/>'
+      + '<rect x="' + P + '" y="' + Y(eq.faixa.max) + '" width="' + (W - 2 * P) + '" height="' + Math.max(0, Y(eq.faixa.min) - Y(eq.faixa.max)) + '" fill="#e6f2ef"/>'
       + '<line x1="' + P + '" x2="' + (W - P) + '" y1="' + Y(eq.faixa.max) + '" y2="' + Y(eq.faixa.max) + '" stroke="#ef4444" stroke-dasharray="5 4"/>'
       + '<line x1="' + P + '" x2="' + (W - P) + '" y1="' + Y(eq.faixa.min) + '" y2="' + Y(eq.faixa.min) + '" stroke="#ef4444" stroke-dasharray="5 4"/>'
-      + '<path d="' + linha + '" fill="none" stroke="#00a4a6" stroke-width="2.5" stroke-linejoin="round"/>'
+      + '<path d="' + linha + '" fill="none" stroke="#065043" stroke-width="2.5" stroke-linejoin="round"/>'
       + '<text x="' + P + '" y="' + (H - 6) + '" font-size="12" fill="#64748b">-24h</text>'
       + '<text x="' + (W / 2 - 14) + '" y="' + (H - 6) + '" font-size="12" fill="#64748b">-12h</text>'
       + '<text x="' + (W - P - 34) + '" y="' + (H - 6) + '" font-size="12" fill="#64748b">agora</text>'
@@ -426,6 +489,10 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
       + '<div class="kv"><span>Bateria</span><b>' + fmtPct(bateriaPct(ult.batt)) + '</b></div>'
       + '<div class="kv"><span>Última leitura</span><b>' + fmtHora(ult.ts) + '</b></div></div>';
     if (!manter) mostrar('detalhe');
+    if (!navigator.onLine || !supabase) {
+      $('grafico').innerHTML = '<div class="vazio">Offline: gráfico de 24 horas indisponível, mostrando a última leitura salva.</div>';
+      return;
+    }
     comTimeout(
       supabase.from('historico').select('temp,ts').eq('mac', mac)
         .gte('ts', Date.now() - 24 * 3600 * 1000).order('ts', { ascending: true }).limit(5000),
@@ -442,19 +509,12 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
       if (el && detalheMac === mac) el.innerHTML = '<div class="vazio">Tempo esgotado ao carregar o histórico. Tente novamente.</div>';
     });
   }
-
-  // Login igual ao painel (js/services/loginService.js): signInWithPassword,
-  // depois public.usuarios pelo e-mail, gravando usuarioLogado no localStorage.
   function buscarPerfil(session) {
     var email = session && session.user && session.user.email;
     var cols = 'id, nome, email, nivel, cargo, unidade_id, unidades_ids, setores_ids, setor, whatsapp';
     var colsSemCargo = 'id, nome, email, nivel, unidade_id, unidades_ids, setores_ids, whatsapp';
-    function porEmail(c) {
-      return supabase.from('usuarios').select(c).eq('email', email).maybeSingle();
-    }
-    function porId(c) {
-      return supabase.from('usuarios').select(c).eq('id', session.user.id).maybeSingle();
-    }
+    function porEmail(c) { return supabase.from('usuarios').select(c).eq('email', email).maybeSingle(); }
+    function porId(c) { return supabase.from('usuarios').select(c).eq('id', session.user.id).maybeSingle(); }
     return comTimeout(porEmail(cols), 15000, 'Tempo esgotado ao buscar seu usuário. Verifique a conexão e tente de novo.')
       .then(function (res) {
         if (res.error) return porEmail(colsSemCargo);
@@ -489,11 +549,15 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
         renderPerfil();
         carregarDados().catch(function (e) {
           console.error(e);
-          $('lista').innerHTML = '<div class="card vazio">' + esc(e && e.message ? e.message : 'Erro ao carregar dados reais.')
-            + '<br><small>Atualiza sozinho em 60s, ou recarregue a página.</small></div>';
+          if (!mostrarCache()) {
+            $('lista').innerHTML = '<div class="card vazio">' + esc(e && e.message ? e.message : 'Erro ao carregar dados reais.')
+              + '<br><small>Atualiza sozinho em 60s, ou recarregue a página.</small></div>';
+          }
         });
         clearInterval(timer);
-        timer = setInterval(function () { carregarDados().catch(function (e) { console.error(e); }); }, 60000);
+        timer = setInterval(function () {
+          if (navigator.onLine) carregarDados().catch(function (e) { console.error(e); });
+        }, 60000);
         return true;
       };
       if (perfil.unidade_id) {
@@ -508,7 +572,6 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
       return false;
     });
   }
-
   function fazerLogin(ev) {
     if (ev) ev.preventDefault();
     erroLogin('');
@@ -516,6 +579,11 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
     var senha = $('senha').value;
     if (!email || !senha) {
       erroLogin('Preencha e-mail e senha para entrar.');
+      return false;
+    }
+    if (!navigator.onLine) {
+      if (mostrarCache()) return false;
+      erroLogin('Você está offline e ainda não há leitura salva neste aparelho. Conecte-se para entrar.');
       return false;
     }
     var btn = $('btnEntrar');
@@ -562,8 +630,6 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
     if (!supabase) { voltar(); return; }
     comTimeout(supabase.auth.signOut(), 8000, 'timeout sair').then(voltar, voltar);
   }
-
-  // Handler ligado de imediato, sem depender do import do Supabase.
   document.addEventListener('DOMContentLoaded', function () {
     $('loginForm').addEventListener('submit', fazerLogin);
     document.querySelectorAll('nav button').forEach(function (b) {
@@ -571,11 +637,15 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
     });
     $('btnVoltar').addEventListener('click', function () { mostrar('inicio'); });
     $('busca').addEventListener('input', renderLista);
-    $('filtroUnidade').addEventListener('change', renderLista);
+    $('filtroUnidade').addEventListener('change', function () {
+      try { localStorage.setItem('unidadePadraoMobile', $('filtroUnidade').value || ''); } catch (e) {}
+      renderLista();
+    });
     try {
       var salvo = JSON.parse(localStorage.getItem('usuarioLogado') || 'null');
       if (salvo && salvo.email) $('email').value = salvo.email;
     } catch (e) {}
+    if (!navigator.onLine && mostrarCache()) return;
     statusLogin('Verificando sessão salva… (você já pode entrar abaixo)');
     carregarSupabase()
       .then(function (sb) { return comTimeout(sb.auth.getSession(), 8000, 'timeout sessao'); })
@@ -587,7 +657,7 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
         if (!entrou && $('app').hidden) statusLogin('Use o mesmo e-mail e senha do painel.');
       })
       .catch(function (e) {
-        if ($('app').hidden) {
+        if ($('app').hidden && !mostrarCache()) {
           statusLogin('Não foi possível verificar a sessão salva. Entre com e-mail e senha abaixo.');
           if (e && e.message) erroLogin(e.message);
         }
