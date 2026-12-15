@@ -81,7 +81,7 @@ export const NotificationService = {
 
                                 if (temUnidade) {
                                     // Se não tem setores restritos (null ou vazio), o usuário recebe alertas de todos os setores daquela unidade
-                                    if (!sIds || sIds.length === 0) {
+                                    if (!sIds || sIds.length === 0 || eq.setor_id == null) {
                                         if (u.email) listaEmails.push(u.email);
                                     } else if (eq.setor_id != null) {
                                         const eqSetorStr = String(eq.setor_id);
