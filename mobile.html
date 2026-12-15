@@ -4,7 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>4MALL Mobile v3</title>
-<link rel="icon" type="image/jpeg" href="./icon-192.jpg"> <link rel="apple-touch-icon" href="./icon-512.jpg"> <link rel="manifest" href="./manifest.webmanifest"> <meta name="theme-color" content="#00a4a6"> <meta name="mobile-web-app-capable" content="yes"> <meta name="apple-mobile-web-app-capable" content="yes"> <meta name="apple-mobile-web-app-title" content="4mall">
+<link rel="icon" type="image/jpeg" href="./icon-192.jpg">
+<link rel="apple-touch-icon" href="./icon-512.jpg">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#00a4a6">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="4mall">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f1f5f9;color:#0f172a}
@@ -43,9 +49,9 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
 </style>
 </head>
 <body>
-<!-- Mobile v3 REAL, somente leitura: conta e dados reais do Supabase.
-     Colunas reais conferidas no painel: historico(mac,temp,ts);
-     ultima leitura em equipamentos(last_temp,last_hum,last_batt,last_ts).
+<!-- Mobile v3 REAL, somente leitura. Tabelas/colunas conferidas no codigo do painel:
+     historico(mac,temp,ts); equipamentos(last_temp,last_hum,last_batt,last_ts);
+     gateways_kkm ordenada por gmac; usuarios pelo e-mail (loginService).
      Sem resumo diario. Nao altera sino, aba de alarmes, e-mail nem outro arquivo. -->
 <section id="login">
   <div class="card">
@@ -53,9 +59,9 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
     <h1>4MALL <span class="brand">Mobile v3</span></h1>
     <p class="muted">Entre com a sua conta do painel.</p>
     <div id="loginErro" class="erro" hidden></div>
-    <form id="loginForm">
-      <label>E-mail<input id="email" type="email" autocomplete="username" required placeholder="seu@email.com"></label>
-      <label>Senha<input id="senha" type="password" autocomplete="current-password" required placeholder="Sua senha"></label>
+    <form id="loginForm" novalidate>
+      <label>E-mail<input id="email" type="email" autocomplete="username" placeholder="seu@email.com"></label>
+      <label>Senha<input id="senha" type="password" autocomplete="current-password" placeholder="Sua senha"></label>
       <button class="primary" id="btnEntrar" type="submit">Entrar</button>
     </form>
     <p><small id="loginStatus">Use o mesmo e-mail e senha do painel.</small></p>
@@ -92,316 +98,501 @@ small{color:#94a3b8}.erro{background:#fee2e2;color:#991b1b;border:1px solid #fec
     <div class="card" id="perfil"></div>
   </section>
   <section id="view-detalhe" class="view">
-    <button class="back" id="btnVoltar">‹ Voltar</button>
+    <button class="back" id="btnVoltar" type="button">‹ Voltar</button>
     <div id="detalhe"></div>
   </section>
 </main>
 <nav>
-  <button data-view="inicio" class="active"><span class="ico">⌂</span>Início</button>
-  <button data-view="alertas"><span class="ico">⚠</span>Alertas</button>
-  <button data-view="infra"><span class="ico">▦</span>Infra</button>
-  <button data-view="perfil"><span class="ico">◉</span>Perfil</button>
+  <button data-view="inicio" class="active" type="button"><span class="ico">⌂</span>Início</button>
+  <button data-view="alertas" type="button"><span class="ico">⚠</span>Alertas</button>
+  <button data-view="infra" type="button"><span class="ico">▦</span>Infra</button>
+  <button data-view="perfil" type="button"><span class="ico">◉</span>Perfil</button>
 </nav>
 </div>
-<script type="module">
-import { supabase } from './js/supabase-config.js';
+<script>
+(function () {
+  'use strict';
+  var supabase = null;
+  var usuario = null;
+  var equipamentos = [];
+  var alertasHoje = [];
+  var listaGateways = [];
+  var detalheMac = null;
+  var timer = null;
+  var ONLINE_MS = 16 * 60 * 1000;
 
-const $ = id => document.getElementById(id);
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmtTemp = t => t == null || isNaN(t) ? '--' : Number(t).toFixed(1).replace('.', ',') + '°C';
-const fmtPct = v => v == null || isNaN(v) ? '--' : Math.round(Number(v)) + '%';
-const fmtHora = ts => ts ? new Date(Number(ts)).toLocaleString('pt-BR', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '--';
-const ONLINE_MS = 16 * 60 * 1000; // mesmo criterio do painel: leitura ha ate 16 min
-// last_batt e bruto (como no renderCard do painel): % = (batt-1000)/2132*100
-const bateriaPct = batt => batt == null || isNaN(batt) ? null
-  : Number(batt) > 100 ? Math.min(100, Math.max(0, ((Number(batt) - 1000) / 2132) * 100))
-  : Number(batt);
-function comTimeout(promise, ms, mensagem) {
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error(mensagem)), ms))
-  ]);
-}
-
-let usuario = null, equipamentos = [], alertasHoje = [], gateways = [], detalheMac = null, timer = null;
-
-function parseIds(v) {
-  if (Array.isArray(v)) return v.map(String).filter(Boolean);
-  if (typeof v === 'string' && v.trim()) {
-    try { const p = JSON.parse(v); if (Array.isArray(p)) return p.map(String).filter(Boolean); } catch {}
-    return v.split(',').map(s => s.trim()).filter(Boolean);
+  function $(id) { return document.getElementById(id); }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
   }
-  return [];
-}
-const isMaster = () => String(usuario?.nivel || '').toLowerCase() === 'master';
-function unidadesPermitidas() {
-  if (isMaster()) return null;
-  const ids = parseIds(usuario?.unidades_ids);
-  if (ids.length) return ids;
-  return usuario?.unidade_id ? [String(usuario.unidade_id)] : [];
-}
-function setoresPermitidos() {
-  if (isMaster()) return [];
-  return parseIds(usuario?.setores_ids);
-}
-function permitido(eq) {
-  const un = unidadesPermitidas();
-  if (un && !un.includes(String(eq.unidade_id))) return false;
-  const se = setoresPermitidos();
-  if (se.length && eq.setor_id && !se.includes(String(eq.setor_id))) return false;
-  return true;
-}
-function faixa(eq, ranges, config) {
-  const r = ranges.find(x => (eq.perfil_range_id && String(x.id) === String(eq.perfil_range_id)) || (eq.tipo && x.nome_perfil === eq.tipo));
-  return { min: r?.temp_min ?? config?.temp_min ?? 2, max: r?.temp_max ?? config?.temp_max ?? 8 };
-}
-function statusDe(eq) {
-  const online = eq.ultima?.ts && (Date.now() - Number(eq.ultima.ts) <= ONLINE_MS);
-  const fora = eq.ultima?.temp != null && (eq.ultima.temp < eq.faixa.min || eq.ultima.temp > eq.faixa.max);
-  return { online: !!online, alarmado: !!(fora && eq.alarm_enabled !== false) };
-}
-function selo(eq) {
-  const s = statusDe(eq);
-  if (s.alarmado) return '<span class="badge badge-alarm">ALARMADO</span>';
-  return s.online ? '<span class="badge badge-on">ONLINE</span>' : '<span class="badge badge-off">OFFLINE</span>';
-}
-function mostrar(v) {
-  document.querySelectorAll('.view').forEach(s => s.classList.remove('active'));
-  $('view-' + v).classList.add('active');
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.view === v || (v === 'detalhe' && b.dataset.view === 'inicio')));
-  window.scrollTo(0, 0);
-}
-document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => mostrar(b.dataset.view)));
-$('btnVoltar').addEventListener('click', () => mostrar('inicio'));
-$('busca').addEventListener('input', renderLista);
-$('filtroUnidade').addEventListener('change', renderLista);
-
-function renderLista() {
-  const q = $('busca').value.trim().toLowerCase(), u = $('filtroUnidade').value;
-  const lista = equipamentos.filter(eq => (!u || String(eq.unidade_id) === u) &&
-    (!q || [eq.nome, eq.setores?.nome_setor, eq.unidades?.nome_unidade, eq.numero_serie, eq.tipo].join(' ').toLowerCase().includes(q)));
-  $('nOnline').textContent = equipamentos.filter(eq => statusDe(eq).online).length;
-  $('nOffline').textContent = equipamentos.filter(eq => !statusDe(eq).online).length;
-  $('nAlarm').textContent = equipamentos.filter(eq => statusDe(eq).alarmado).length;
-  $('lista').innerHTML = lista.length ? lista.map(eq => {
-    const s = statusDe(eq), ult = eq.ultima || {};
-    return `<button class="card equip ${s.alarmado ? 'alarm' : s.online ? '' : 'off'}" data-mac="${esc(eq.mac)}">
-      <span class="temp ${s.alarmado ? 'bad' : s.online ? 'ok' : 'muted'}">${fmtTemp(ult.temp)}</span>
-      <h3>${esc(eq.nome || eq.mac)} ${selo(eq)}</h3>
-      <div class="meta">${esc(eq.unidades?.nome_unidade || 'Sem unidade')} · ${esc(eq.setores?.nome_setor || 'Sem setor')}<br>
-      ${esc(eq.tipo || '')}${eq.numero_serie ? ' · Série ' + esc(eq.numero_serie) : ''} · Tolerância ${eq.faixa.min}°C a ${eq.faixa.max}°C<br>
-      Umidade ${fmtPct(ult.hum)} · Bateria ${fmtPct(bateriaPct(ult.batt))} · Última leitura: ${fmtHora(ult.ts)}</div></button>`;
-  }).join('') : '<div class="card vazio">Nenhum equipamento encontrado para a sua conta/filtro.<br><small>Se você esperava ver equipamentos, confira unidade/setor do seu usuário no painel.</small></div>';
-  $('lista').querySelectorAll('[data-mac]').forEach(el => el.addEventListener('click', () => abrirDetalhe(el.dataset.mac)));
-}
-function renderAlertas() {
-  $('alertas').innerHTML = alertasHoje.length ? alertasHoje.map(a =>
-    `<div class="card alert" data-mac="${esc(a.eq.mac)}"><div class="row"><b>${esc(a.eq.nome || a.eq.mac)}</b><span class="badge badge-alarm">ALARMADO</span></div>
-     <div class="meta" style="margin-left:0">Hoje, ${new Date(Number(a.ts)).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · ${esc(a.eq.unidades?.nome_unidade || '')} · ${esc(a.eq.setores?.nome_setor || '')}<br>
-     Temperatura fora da faixa: <b class="bad">${fmtTemp(a.temp)}</b> (tolerância ${a.eq.faixa.min}°C a ${a.eq.faixa.max}°C)</div></div>`).join('')
-    : '<div class="card vazio">Nenhum alerta hoje. 🎉</div>';
-  $('alertas').querySelectorAll('[data-mac]').forEach(el => el.addEventListener('click', () => abrirDetalhe(el.dataset.mac)));
-}
-function renderGateways() {
-  $('gateways').innerHTML = gateways.length ? gateways.map(g =>
-    `<div class="card equip ${g.online ? '' : 'off'}" style="cursor:default">
-     <h3>${esc(g.nome || g.gmac || 'Gateway')} ${g.online ? '<span class="badge badge-on">ONLINE</span>' : '<span class="badge badge-off">OFFLINE</span>'}</h3>
-     <div class="meta">${esc(g.unidades?.nome_unidade || 'Sem unidade')}${g.gmac ? ' · ' + esc(g.gmac) : ''}<br>
-     ${g.ip_local ? 'IP ' + esc(g.ip_local) + (g.porta ? ':' + esc(g.porta) : '') + ' · ' : ''}${g.firmware ? 'Firmware ' + esc(g.firmware) + ' · ' : ''}Último contato: ${g.last_alive ? new Date(g.last_alive).toLocaleString('pt-BR') : '--'}</div></div>`).join('')
-    : '<div class="card vazio">Nenhum gateway encontrado para as suas unidades.</div>';
-}
-function renderPerfil() {
-  $('perfil').innerHTML = `
-    <div class="kv"><span>Nome</span><b>${esc(usuario?.nome || '--')}</b></div>
-    <div class="kv"><span>E-mail</span><b>${esc(usuario?.email || '--')}</b></div>
-    <div class="kv"><span>Nível</span><b>${esc(usuario?.nivel || '--')}</b></div>
-    <div class="kv"><span>Acesso</span><b>${isMaster() ? 'Todas as unidades (master)' : equipamentos.length + ' equipamento(s) visível(is)'}</b></div>
-    <div class="kv"><span>Versão</span><b>Mobile v3 · somente leitura</b></div>
-    <p><button class="primary" id="btnSair">Sair</button></p>`;
-  $('btnSair').addEventListener('click', sair);
-}
-async function carregarDados() {
-  const un = unidadesPermitidas();
-  let qEq = supabase.from('equipamentos').select('*, unidades(nome_unidade), setores(nome_setor)').order('nome');
-  if (un) {
-    if (!un.length) { equipamentos = []; alertasHoje = []; gateways = []; renderTudo(); return; }
-    qEq = qEq.in('unidade_id', un);
+  function fmtTemp(t) { return t == null || isNaN(t) ? '--' : Number(t).toFixed(1).replace('.', ',') + '°C'; }
+  function fmtPct(v) { return v == null || isNaN(v) ? '--' : Math.round(Number(v)) + '%'; }
+  function fmtHora(ts) {
+    return ts ? new Date(Number(ts)).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '--';
   }
-  const [eqRes, rangeRes, cfgRes, gwRes] = await comTimeout(Promise.all([
-    qEq,
-    supabase.from('ranges_equipamentos').select('*'),
-    supabase.from('config_alarmes').select('*').eq('id', 'configuracoes_gerais').maybeSingle(),
-    supabase.from('gateways').select('*, unidades(nome_unidade)').order('nome')
-  ]), 20000, 'Tempo esgotado ao carregar dados. Verifique a conexão e recarregue.');
-  if (eqRes.error) throw eqRes.error;
-  const ranges = rangeRes.data || [], config = cfgRes.data || null;
-  // Ultima leitura: colunas reais de equipamentos (last_temp/last_hum/last_batt/last_ts)
-  equipamentos = (eqRes.data || []).filter(permitido).map(eq => ({
-    ...eq,
-    faixa: faixa(eq, ranges, config),
-    ultima: { temp: eq.last_temp, hum: eq.last_hum, batt: eq.last_batt, ts: eq.last_ts }
-  }));
-  gateways = (gwRes.data || []).filter(g => !un || un.includes(String(g.unidade_id)));
-  // Alertas de hoje: historico (mac,temp,ts) fora da faixa, sem excluir apontados
-  alertasHoje = [];
-  const macs = equipamentos.map(eq => eq.mac).filter(Boolean);
-  if (macs.length) {
-    const inicioHoje = new Date(); inicioHoje.setHours(0, 0, 0, 0);
-    const { data, error } = await supabase.from('historico').select('mac,temp,ts')
-      .in('mac', macs).gte('ts', inicioHoje.getTime())
-      .order('ts', { ascending: false }).limit(5000);
-    if (error) console.error('historico alertas:', error);
-    const vistos = new Set();
-    for (const h of (data || [])) {
-      if (vistos.has(h.mac)) continue;
-      const eq = equipamentos.find(e => e.mac === h.mac);
-      if (!eq || eq.alarm_enabled === false) continue;
-      if (h.temp == null || (h.temp >= eq.faixa.min && h.temp <= eq.faixa.max)) continue;
-      vistos.add(h.mac);
-      alertasHoje.push({ eq, temp: h.temp, ts: h.ts });
-    }
+  function bateriaPct(batt) {
+    if (batt == null || isNaN(batt)) return null;
+    batt = Number(batt);
+    return batt > 100 ? Math.min(100, Math.max(0, ((batt - 1000) / 2132) * 100)) : batt;
   }
-  renderTudo();
-  if (detalheMac && $('view-detalhe').classList.contains('active')) abrirDetalhe(detalheMac, true);
-}
-function renderTudo() {
-  const sel = $('filtroUnidade'), atual = sel.value;
-  const unidades = [...new Map(equipamentos.filter(eq => eq.unidade_id)
-    .map(eq => [String(eq.unidade_id), eq.unidades?.nome_unidade || 'Unidade'])).entries()];
-  sel.innerHTML = '<option value="">Todas as unidades</option>' +
-    unidades.map(([id, nome]) => `<option value="${esc(id)}">${esc(nome)}</option>`).join('');
-  sel.value = unidades.some(([id]) => id === atual) ? atual : '';
-  renderLista(); renderAlertas(); renderGateways(); renderPerfil();
-  $('atualizadoEm').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR') + ' · a cada 60s';
-}
-function grafico24h(eq, pontos) {
-  if (!pontos.length) return '<div class="vazio">Sem leituras nas últimas 24 horas.</div>';
-  const passo = Math.max(1, Math.floor(pontos.length / 240));
-  const pts = pontos.filter((_, i) => i % passo === 0);
-  const temps = pts.map(p => Number(p.temp)).filter(v => !isNaN(v));
-  const lo = Math.min(eq.faixa.min, ...temps) - 1, hi = Math.max(eq.faixa.max, ...temps) + 1;
-  const W = 520, H = 200, P = 30, t0 = Date.now() - 24 * 3600 * 1000;
-  const X = ts => P + (Number(ts) - t0) / (24 * 3600 * 1000) * (W - 2 * P);
-  const Y = v => H - P - (v - lo) * (H - 2 * P) / (hi - lo);
-  const linha = pts.map((p, i) => (i ? 'L' : 'M') + X(p.ts).toFixed(1) + ' ' + Y(Number(p.temp)).toFixed(1)).join(' ');
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Gráfico de temperatura das últimas 24 horas">
-    <rect x="${P}" y="${Y(eq.faixa.max)}" width="${W - 2 * P}" height="${Math.max(0, Y(eq.faixa.min) - Y(eq.faixa.max))}" fill="#e0fafa"/>
-    <line x1="${P}" x2="${W - P}" y1="${Y(eq.faixa.max)}" y2="${Y(eq.faixa.max)}" stroke="#ef4444" stroke-dasharray="5 4"/>
-    <line x1="${P}" x2="${W - P}" y1="${Y(eq.faixa.min)}" y2="${Y(eq.faixa.min)}" stroke="#ef4444" stroke-dasharray="5 4"/>
-    <path d="${linha}" fill="none" stroke="#00a4a6" stroke-width="2.5" stroke-linejoin="round"/>
-    <text x="${P}" y="${H - 6}" font-size="12" fill="#64748b">-24h</text>
-    <text x="${W / 2 - 14}" y="${H - 6}" font-size="12" fill="#64748b">-12h</text>
-    <text x="${W - P - 34}" y="${H - 6}" font-size="12" fill="#64748b">agora</text>
-    <text x="${P}" y="16" font-size="12" fill="#64748b">máx ${eq.faixa.max}°C · mín ${eq.faixa.min}°C</text></svg>`;
-}
-async function abrirDetalhe(mac, manter) {
-  const eq = equipamentos.find(e => e.mac === mac);
-  if (!eq) return;
-  detalheMac = mac;
-  const s = statusDe(eq), ult = eq.ultima || {};
-  $('detalhe').innerHTML = `<div class="card equip ${s.alarmado ? 'alarm' : s.online ? '' : 'off'}" style="cursor:default">
-    <span class="temp ${s.alarmado ? 'bad' : s.online ? 'ok' : 'muted'}">${fmtTemp(ult.temp)}</span>
-    <h3>${esc(eq.nome || eq.mac)} ${selo(eq)}</h3>
-    <div class="meta">${esc(eq.unidades?.nome_unidade || 'Sem unidade')} · ${esc(eq.setores?.nome_setor || 'Sem setor')}</div></div>
-    <div class="card"><h3 style="margin-top:0">Temperatura · últimas 24 horas</h3><div id="grafico"><div class="vazio">Carregando histórico…</div></div>
-    <small>Faixa sombreada = tolerância (${eq.faixa.min}°C a ${eq.faixa.max}°C).</small></div>
-    <div class="card" style="margin-top:12px">
-      <div class="kv"><span>Tipo</span><b>${esc(eq.tipo || '--')}</b></div>
-      <div class="kv"><span>Nº de série</span><b>${esc(eq.numero_serie || '--')}</b></div>
-      <div class="kv"><span>MAC</span><b>${esc(eq.mac || '--')}</b></div>
-      <div class="kv"><span>Umidade</span><b>${fmtPct(ult.hum)}</b></div>
-      <div class="kv"><span>Bateria</span><b>${fmtPct(bateriaPct(ult.batt))}</b></div>
-      <div class="kv"><span>Última leitura</span><b>${fmtHora(ult.ts)}</b></div></div>`;
-  if (!manter) mostrar('detalhe');
-  try {
-    const { data, error } = await comTimeout(
-      supabase.from('historico').select('temp,ts').eq('mac', mac)
-        .gte('ts', Date.now() - 24 * 3600 * 1000).order('ts', { ascending: true }).limit(5000),
-      20000, 'timeout historico');
-    const el = $('grafico');
-    if (el && detalheMac === mac) el.innerHTML = error
-      ? '<div class="vazio">Não foi possível carregar o histórico. Tente novamente.</div>'
-      : grafico24h(eq, data || []);
-  } catch {
-    const el = $('grafico');
-    if (el && detalheMac === mac) el.innerHTML = '<div class="vazio">Tempo esgotado ao carregar o histórico. Tente novamente.</div>';
+  function comTimeout(promise, ms, mensagem) {
+    return Promise.race([
+      promise,
+      new Promise(function (_, reject) { setTimeout(function () { reject(new Error(mensagem)); }, ms); })
+    ]);
   }
-}
-function erroLogin(msg) {
-  const el = $('loginErro');
-  el.textContent = msg; el.hidden = !msg;
-}
-async function entrarComSessao(session) {
-  const email = session?.user?.email;
-  if (!email) return false;
-  let data, error;
-  try {
-    ({ data, error } = await comTimeout(
-      supabase.from('usuarios').select('*').eq('email', email).maybeSingle(),
-      15000, 'Tempo esgotado ao buscar seu usuário. Verifique a conexão e tente entrar de novo.'));
-  } catch (e) {
-    erroLogin(e.message);
-    $('loginStatus').textContent = 'Você pode tentar entrar novamente abaixo.';
-    return false;
+  function erroLogin(msg) {
+    var el = $('loginErro');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.hidden = !msg;
   }
-  if (error) {
-    erroLogin('Erro ao buscar seu usuário no painel: ' + error.message + ' Tente novamente.');
-    return false;
-  }
-  if (!data) {
-    erroLogin('Sua conta (' + email + ') não foi encontrada em public.usuarios. Peça ao administrador para cadastrar este e-mail no painel.');
-    supabase.auth.signOut().catch(() => {});
-    return false;
-  }
-  usuario = data;
-  $('login').hidden = true; $('app').hidden = false; erroLogin('');
-  renderPerfil();
-  carregarDados().catch(e => {
-    console.error(e);
-    $('lista').innerHTML = '<div class="card vazio">' + esc(e.message || 'Erro ao carregar dados reais.') + '<br><small>Atualiza sozinho em 60s, ou recarregue a página.</small></div>';
+  function statusLogin(msg) { var el = $('loginStatus'); if (el) el.textContent = msg; }
+  window.addEventListener('error', function (ev) {
+    if (!$('app') || $('app').hidden) erroLogin('Erro na página: ' + (ev.message || 'erro desconhecido') + ' Recarregue e tente de novo.');
   });
-  clearInterval(timer);
-  timer = setInterval(() => carregarDados().catch(e => console.error(e)), 60000);
-  return true;
-}
-$('loginForm').addEventListener('submit', async ev => {
-  ev.preventDefault(); erroLogin('');
-  const btn = $('btnEntrar'); btn.disabled = true; btn.textContent = 'Entrando…';
-  try {
-    const { data, error } = await comTimeout(
-      supabase.auth.signInWithPassword({ email: $('email').value.trim(), password: $('senha').value }),
-      15000, 'Tempo esgotado ao entrar. Verifique a conexão e tente novamente.');
-    if (error) {
-      erroLogin(/invalid/i.test(error.message)
-        ? 'E-mail ou senha incorretos. Confira e tente novamente.'
-        : 'Não foi possível entrar: ' + error.message);
+  window.addEventListener('unhandledrejection', function (ev) {
+    var msg = ev.reason && ev.reason.message ? ev.reason.message : String(ev.reason || 'erro desconhecido');
+    if (!$('app') || $('app').hidden) erroLogin('Erro: ' + msg);
+  });
+
+  function carregarSupabase() {
+    if (supabase) return Promise.resolve(supabase);
+    return comTimeout(import('./js/supabase-config.js'), 15000,
+      'Tempo esgotado ao carregar a conexão com o Supabase. Verifique a internet e tente novamente.')
+      .then(function (mod) {
+        if (!mod || !mod.supabase) throw new Error('js/supabase-config.js não exportou o cliente supabase.');
+        supabase = mod.supabase;
+        return supabase;
+      })
+      .catch(function (e) {
+        throw new Error('Não foi possível carregar js/supabase-config.js: ' + (e && e.message ? e.message : e));
+      });
+  }
+
+  function parseIds(v) {
+    if (Array.isArray(v)) return v.map(String).filter(Boolean);
+    if (typeof v === 'string' && v.trim()) {
+      try {
+        var p = JSON.parse(v);
+        if (Array.isArray(p)) return p.map(String).filter(Boolean);
+      } catch (e) { /* segue para split */ }
+      return v.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    }
+    return [];
+  }
+  function isMaster() { return String((usuario && usuario.nivel) || '').toLowerCase() === 'master'; }
+  function unidadesPermitidas() {
+    if (isMaster()) return null;
+    var ids = parseIds(usuario && usuario.unidades_ids);
+    if (ids.length) return ids;
+    return usuario && usuario.unidade_id ? [String(usuario.unidade_id)] : [];
+  }
+  function setoresPermitidos() {
+    if (isMaster()) return [];
+    return parseIds(usuario && usuario.setores_ids);
+  }
+  function permitido(eq) {
+    var un = unidadesPermitidas();
+    if (un && un.indexOf(String(eq.unidade_id)) === -1) return false;
+    var se = setoresPermitidos();
+    if (se.length && eq.setor_id && se.indexOf(String(eq.setor_id)) === -1) return false;
+    return true;
+  }
+  function faixaDe(eq, ranges, config) {
+    var r = null;
+    for (var i = 0; i < ranges.length; i++) {
+      if ((eq.perfil_range_id && String(ranges[i].id) === String(eq.perfil_range_id)) ||
+          (eq.tipo && ranges[i].nome_perfil === eq.tipo)) { r = ranges[i]; break; }
+    }
+    return {
+      min: r && r.temp_min != null ? r.temp_min : (config && config.temp_min != null ? config.temp_min : 2),
+      max: r && r.temp_max != null ? r.temp_max : (config && config.temp_max != null ? config.temp_max : 8)
+    };
+  }
+  function statusDe(eq) {
+    var online = !!(eq.ultima && eq.ultima.ts && (Date.now() - Number(eq.ultima.ts) <= ONLINE_MS));
+    var fora = !!(eq.ultima && eq.ultima.temp != null && (eq.ultima.temp < eq.faixa.min || eq.ultima.temp > eq.faixa.max));
+    return { online: online, alarmado: !!(fora && eq.alarm_enabled !== false) };
+  }
+  function selo(eq) {
+    var s = statusDe(eq);
+    if (s.alarmado) return '<span class="badge badge-alarm">ALARMADO</span>';
+    return s.online ? '<span class="badge badge-on">ONLINE</span>' : '<span class="badge badge-off">OFFLINE</span>';
+  }
+  function mostrar(v) {
+    document.querySelectorAll('.view').forEach(function (s) { s.classList.remove('active'); });
+    $('view-' + v).classList.add('active');
+    document.querySelectorAll('nav button').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.view === v || (v === 'detalhe' && b.dataset.view === 'inicio'));
+    });
+    window.scrollTo(0, 0);
+  }
+
+  function renderLista() {
+    var q = $('busca').value.trim().toLowerCase();
+    var u = $('filtroUnidade').value;
+    var lista = equipamentos.filter(function (eq) {
+      var texto = [eq.nome, eq.setores && eq.setores.nome_setor, eq.unidades && eq.unidades.nome_unidade, eq.numero_serie, eq.tipo].join(' ').toLowerCase();
+      return (!u || String(eq.unidade_id) === u) && (!q || texto.indexOf(q) !== -1);
+    });
+    $('nOnline').textContent = equipamentos.filter(function (eq) { return statusDe(eq).online; }).length;
+    $('nOffline').textContent = equipamentos.filter(function (eq) { return !statusDe(eq).online; }).length;
+    $('nAlarm').textContent = equipamentos.filter(function (eq) { return statusDe(eq).alarmado; }).length;
+    if (!lista.length) {
+      $('lista').innerHTML = '<div class="card vazio">Nenhum equipamento encontrado para a sua conta/filtro.<br><small>Confira unidade/setor do seu usuário no painel.</small></div>';
       return;
     }
-    await entrarComSessao(data.session);
-  } catch (e) {
-    erroLogin(e.message || 'Erro de conexão ao entrar. Verifique a internet e tente novamente.');
-  } finally { btn.disabled = false; btn.textContent = 'Entrar'; }
-});
-async function sair() {
-  clearInterval(timer); detalheMac = null; usuario = null;
-  try { await comTimeout(supabase.auth.signOut(), 8000, 'timeout sair'); } catch {}
-  $('app').hidden = true; $('login').hidden = false; erroLogin('');
-  $('loginStatus').textContent = 'Sessão encerrada. Use o mesmo e-mail e senha do painel.';
-}
-// Sessao persistida, com timeout: nunca trava em "Verificando sessao salva"
-(async () => {
-  $('loginStatus').textContent = 'Verificando sessão salva… (você já pode entrar abaixo)';
-  try {
-    const { data } = await comTimeout(supabase.auth.getSession(), 8000, 'timeout sessao');
-    if (data.session) {
-      if (await entrarComSessao(data.session)) return;
-    }
-    if ($('app').hidden) $('loginStatus').textContent = 'Use o mesmo e-mail e senha do painel.';
-  } catch {
-    if ($('app').hidden) {
-      $('loginStatus').textContent = 'Não foi possível verificar a sessão salva. Entre com e-mail e senha abaixo.';
-    }
+    $('lista').innerHTML = lista.map(function (eq) {
+      var s = statusDe(eq);
+      var ult = eq.ultima || {};
+      return '<button type="button" class="card equip ' + (s.alarmado ? 'alarm' : s.online ? '' : 'off') + '" data-mac="' + esc(eq.mac) + '">'
+        + '<span class="temp ' + (s.alarmado ? 'bad' : s.online ? 'ok' : 'muted') + '">' + fmtTemp(ult.temp) + '</span>'
+        + '<h3>' + esc(eq.nome || eq.mac) + ' ' + selo(eq) + '</h3>'
+        + '<div class="meta">' + esc((eq.unidades && eq.unidades.nome_unidade) || 'Sem unidade') + ' · ' + esc((eq.setores && eq.setores.nome_setor) || 'Sem setor') + '<br>'
+        + esc(eq.tipo || '') + (eq.numero_serie ? ' · Série ' + esc(eq.numero_serie) : '') + ' · Tolerância ' + eq.faixa.min + '°C a ' + eq.faixa.max + '°C<br>'
+        + 'Umidade ' + fmtPct(ult.hum) + ' · Bateria ' + fmtPct(bateriaPct(ult.batt)) + ' · Última leitura: ' + fmtHora(ult.ts) + '</div></button>';
+    }).join('');
+    $('lista').querySelectorAll('[data-mac]').forEach(function (el) {
+      el.addEventListener('click', function () { abrirDetalhe(el.dataset.mac); });
+    });
   }
+  function renderAlertas() {
+    if (!alertasHoje.length) {
+      $('alertas').innerHTML = '<div class="card vazio">Nenhum alerta hoje. 🎉</div>';
+      return;
+    }
+    $('alertas').innerHTML = alertasHoje.map(function (a) {
+      return '<div class="card alert" data-mac="' + esc(a.eq.mac) + '">'
+        + '<div class="row"><b>' + esc(a.eq.nome || a.eq.mac) + '</b><span class="badge badge-alarm">ALARMADO</span></div>'
+        + '<div class="meta" style="margin-left:0">Hoje, '
+        + new Date(Number(a.ts)).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})
+        + ' · ' + esc((a.eq.unidades && a.eq.unidades.nome_unidade) || '') + ' · ' + esc((a.eq.setores && a.eq.setores.nome_setor) || '') + '<br>'
+        + 'Temperatura fora da faixa: <b class="bad">' + fmtTemp(a.temp) + '</b> (tolerância ' + a.eq.faixa.min + '°C a ' + a.eq.faixa.max + '°C)</div></div>';
+    }).join('');
+    $('alertas').querySelectorAll('[data-mac]').forEach(function (el) {
+      el.addEventListener('click', function () { abrirDetalhe(el.dataset.mac); });
+    });
+  }
+  function renderGateways() {
+    if (!listaGateways.length) {
+      $('gateways').innerHTML = '<div class="card vazio">Nenhum gateway encontrado para as suas unidades.</div>';
+      return;
+    }
+    $('gateways').innerHTML = listaGateways.map(function (g) {
+      return '<div class="card equip ' + (g.online ? '' : 'off') + '" style="cursor:default">'
+        + '<h3>' + esc(g.nome || g.gmac || 'Gateway') + ' '
+        + (g.online ? '<span class="badge badge-on">ONLINE</span>' : '<span class="badge badge-off">OFFLINE</span>') + '</h3>'
+        + '<div class="meta">' + esc((g.unidades && g.unidades.nome_unidade) || 'Sem unidade') + (g.gmac ? ' · ' + esc(g.gmac) : '') + '<br>'
+        + (g.ip_local ? 'IP ' + esc(g.ip_local) + (g.porta ? ':' + esc(g.porta) : '') + ' · ' : '')
+        + (g.firmware ? 'Firmware ' + esc(g.firmware) + ' · ' : '')
+        + 'Último contato: ' + (g.last_alive ? new Date(g.last_alive).toLocaleString('pt-BR') : '--') + '</div></div>';
+    }).join('');
+  }
+  function renderPerfil() {
+    $('perfil').innerHTML =
+      '<div class="kv"><span>Nome</span><b>' + esc((usuario && usuario.nome) || '--') + '</b></div>'
+      + '<div class="kv"><span>E-mail</span><b>' + esc((usuario && usuario.email) || '--') + '</b></div>'
+      + '<div class="kv"><span>Nível</span><b>' + esc((usuario && usuario.nivel) || '--') + '</b></div>'
+      + '<div class="kv"><span>Acesso</span><b>' + (isMaster() ? 'Todas as unidades (master)' : equipamentos.length + ' equipamento(s) visível(is)') + '</b></div>'
+      + '<div class="kv"><span>Versão</span><b>Mobile v3 · somente leitura</b></div>'
+      + '<p><button class="primary" id="btnSair" type="button">Sair</button></p>';
+    $('btnSair').addEventListener('click', sair);
+  }
+  function renderTudo() {
+    var sel = $('filtroUnidade');
+    var atual = sel.value;
+    var mapa = {};
+    equipamentos.forEach(function (eq) {
+      if (eq.unidade_id) mapa[String(eq.unidade_id)] = (eq.unidades && eq.unidades.nome_unidade) || 'Unidade';
+    });
+    sel.innerHTML = '<option value="">Todas as unidades</option>' + Object.keys(mapa).map(function (id) {
+      return '<option value="' + esc(id) + '">' + esc(mapa[id]) + '</option>';
+    }).join('');
+    sel.value = mapa[atual] ? atual : '';
+    renderLista(); renderAlertas(); renderGateways(); renderPerfil();
+    $('atualizadoEm').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR') + ' · a cada 60s';
+  }
+
+  function carregarDados() {
+    var un = unidadesPermitidas();
+    var qEq = supabase.from('equipamentos').select('*, unidades(nome_unidade), setores(nome_setor)').order('nome');
+    if (un) {
+      if (!un.length) {
+        equipamentos = []; alertasHoje = []; listaGateways = []; renderTudo();
+        return Promise.resolve();
+      }
+      qEq = qEq.in('unidade_id', un);
+    }
+    return comTimeout(Promise.all([
+      qEq,
+      supabase.from('ranges_equipamentos').select('*'),
+      supabase.from('config_alarmes').select('*').eq('id', 'configuracoes_gerais').maybeSingle(),
+      supabase.from('gateways_kkm').select('*, unidades(nome_unidade)').order('gmac')
+    ]), 20000, 'Tempo esgotado ao carregar dados. Verifique a conexão e recarregue.')
+    .then(function (res) {
+      var eqRes = res[0], rangeRes = res[1], cfgRes = res[2], gwRes = res[3];
+      if (eqRes.error) throw eqRes.error;
+      var ranges = rangeRes.data || [];
+      var config = cfgRes.data || null;
+      equipamentos = (eqRes.data || []).filter(permitido).map(function (eq) {
+        eq.faixa = faixaDe(eq, ranges, config);
+        eq.ultima = { temp: eq.last_temp, hum: eq.last_hum, batt: eq.last_batt, ts: eq.last_ts };
+        return eq;
+      });
+      if (gwRes.error) {
+        console.error('gateways_kkm:', gwRes.error);
+        listaGateways = [];
+      } else {
+        listaGateways = (gwRes.data || []).filter(function (g) {
+          return !un || un.indexOf(String(g.unidade_id)) !== -1;
+        });
+      }
+      alertasHoje = [];
+      var macs = equipamentos.map(function (eq) { return eq.mac; }).filter(Boolean);
+      if (!macs.length) { renderTudo(); return null; }
+      var inicioHoje = new Date();
+      inicioHoje.setHours(0, 0, 0, 0);
+      return supabase.from('historico').select('mac,temp,ts')
+        .in('mac', macs).gte('ts', inicioHoje.getTime())
+        .order('ts', { ascending: false }).limit(5000)
+        .then(function (hist) {
+          if (hist.error) console.error('historico:', hist.error);
+          var vistos = {};
+          (hist.data || []).forEach(function (h) {
+            if (vistos[h.mac]) return;
+            var eq = null;
+            for (var i = 0; i < equipamentos.length; i++) {
+              if (equipamentos[i].mac === h.mac) { eq = equipamentos[i]; break; }
+            }
+            if (!eq || eq.alarm_enabled === false) return;
+            if (h.temp == null || (h.temp >= eq.faixa.min && h.temp <= eq.faixa.max)) return;
+            vistos[h.mac] = true;
+            alertasHoje.push({ eq: eq, temp: h.temp, ts: h.ts });
+          });
+          renderTudo();
+          if (detalheMac && $('view-detalhe').classList.contains('active')) abrirDetalhe(detalheMac, true);
+        });
+    });
+  }
+
+  function grafico24h(eq, pontos) {
+    if (!pontos.length) return '<div class="vazio">Sem leituras nas últimas 24 horas.</div>';
+    var passo = Math.max(1, Math.floor(pontos.length / 240));
+    var pts = pontos.filter(function (_, i) { return i % passo === 0; });
+    var temps = pts.map(function (p) { return Number(p.temp); }).filter(function (v) { return !isNaN(v); });
+    var lo = Math.min.apply(null, [eq.faixa.min].concat(temps)) - 1;
+    var hi = Math.max.apply(null, [eq.faixa.max].concat(temps)) + 1;
+    var W = 520, H = 200, P = 30, t0 = Date.now() - 24 * 3600 * 1000;
+    function X(ts) { return P + (Number(ts) - t0) / (24 * 3600 * 1000) * (W - 2 * P); }
+    function Y(v) { return H - P - (v - lo) * (H - 2 * P) / (hi - lo); }
+    var linha = pts.map(function (p, i) {
+      return (i ? 'L' : 'M') + X(p.ts).toFixed(1) + ' ' + Y(Number(p.temp)).toFixed(1);
+    }).join(' ');
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Gráfico de temperatura das últimas 24 horas">'
+      + '<rect x="' + P + '" y="' + Y(eq.faixa.max) + '" width="' + (W - 2 * P) + '" height="' + Math.max(0, Y(eq.faixa.min) - Y(eq.faixa.max)) + '" fill="#e0fafa"/>'
+      + '<line x1="' + P + '" x2="' + (W - P) + '" y1="' + Y(eq.faixa.max) + '" y2="' + Y(eq.faixa.max) + '" stroke="#ef4444" stroke-dasharray="5 4"/>'
+      + '<line x1="' + P + '" x2="' + (W - P) + '" y1="' + Y(eq.faixa.min) + '" y2="' + Y(eq.faixa.min) + '" stroke="#ef4444" stroke-dasharray="5 4"/>'
+      + '<path d="' + linha + '" fill="none" stroke="#00a4a6" stroke-width="2.5" stroke-linejoin="round"/>'
+      + '<text x="' + P + '" y="' + (H - 6) + '" font-size="12" fill="#64748b">-24h</text>'
+      + '<text x="' + (W / 2 - 14) + '" y="' + (H - 6) + '" font-size="12" fill="#64748b">-12h</text>'
+      + '<text x="' + (W - P - 34) + '" y="' + (H - 6) + '" font-size="12" fill="#64748b">agora</text>'
+      + '<text x="' + P + '" y="16" font-size="12" fill="#64748b">máx ' + eq.faixa.max + '°C · mín ' + eq.faixa.min + '°C</text></svg>';
+  }
+  function abrirDetalhe(mac, manter) {
+    var eq = null;
+    for (var i = 0; i < equipamentos.length; i++) {
+      if (equipamentos[i].mac === mac) { eq = equipamentos[i]; break; }
+    }
+    if (!eq) return;
+    detalheMac = mac;
+    var s = statusDe(eq);
+    var ult = eq.ultima || {};
+    $('detalhe').innerHTML =
+      '<div class="card equip ' + (s.alarmado ? 'alarm' : s.online ? '' : 'off') + '" style="cursor:default">'
+      + '<span class="temp ' + (s.alarmado ? 'bad' : s.online ? 'ok' : 'muted') + '">' + fmtTemp(ult.temp) + '</span>'
+      + '<h3>' + esc(eq.nome || eq.mac) + ' ' + selo(eq) + '</h3>'
+      + '<div class="meta">' + esc((eq.unidades && eq.unidades.nome_unidade) || 'Sem unidade') + ' · ' + esc((eq.setores && eq.setores.nome_setor) || 'Sem setor') + '</div></div>'
+      + '<div class="card"><h3 style="margin-top:0">Temperatura · últimas 24 horas</h3>'
+      + '<div id="grafico"><div class="vazio">Carregando histórico…</div></div>'
+      + '<small>Faixa sombreada = tolerância (' + eq.faixa.min + '°C a ' + eq.faixa.max + '°C).</small></div>'
+      + '<div class="card" style="margin-top:12px">'
+      + '<div class="kv"><span>Tipo</span><b>' + esc(eq.tipo || '--') + '</b></div>'
+      + '<div class="kv"><span>Nº de série</span><b>' + esc(eq.numero_serie || '--') + '</b></div>'
+      + '<div class="kv"><span>MAC</span><b>' + esc(eq.mac || '--') + '</b></div>'
+      + '<div class="kv"><span>Umidade</span><b>' + fmtPct(ult.hum) + '</b></div>'
+      + '<div class="kv"><span>Bateria</span><b>' + fmtPct(bateriaPct(ult.batt)) + '</b></div>'
+      + '<div class="kv"><span>Última leitura</span><b>' + fmtHora(ult.ts) + '</b></div></div>';
+    if (!manter) mostrar('detalhe');
+    comTimeout(
+      supabase.from('historico').select('temp,ts').eq('mac', mac)
+        .gte('ts', Date.now() - 24 * 3600 * 1000).order('ts', { ascending: true }).limit(5000),
+      20000, 'timeout historico')
+    .then(function (res) {
+      var el = $('grafico');
+      if (!el || detalheMac !== mac) return;
+      el.innerHTML = res.error
+        ? '<div class="vazio">Não foi possível carregar o histórico: ' + esc(res.error.message) + '</div>'
+        : grafico24h(eq, res.data || []);
+    })
+    .catch(function () {
+      var el = $('grafico');
+      if (el && detalheMac === mac) el.innerHTML = '<div class="vazio">Tempo esgotado ao carregar o histórico. Tente novamente.</div>';
+    });
+  }
+
+  // Login igual ao painel (js/services/loginService.js): signInWithPassword,
+  // depois public.usuarios pelo e-mail, gravando usuarioLogado no localStorage.
+  function buscarPerfil(session) {
+    var email = session && session.user && session.user.email;
+    var cols = 'id, nome, email, nivel, cargo, unidade_id, unidades_ids, setores_ids, setor, whatsapp';
+    var colsSemCargo = 'id, nome, email, nivel, unidade_id, unidades_ids, setores_ids, whatsapp';
+    function porEmail(c) {
+      return supabase.from('usuarios').select(c).eq('email', email).maybeSingle();
+    }
+    function porId(c) {
+      return supabase.from('usuarios').select(c).eq('id', session.user.id).maybeSingle();
+    }
+    return comTimeout(porEmail(cols), 15000, 'Tempo esgotado ao buscar seu usuário. Verifique a conexão e tente de novo.')
+      .then(function (res) {
+        if (res.error) return porEmail(colsSemCargo);
+        if (res.data) return res;
+        return porId(cols).then(function (r2) { return r2.error ? porId(colsSemCargo) : r2; });
+      });
+  }
+  function entrarComSessao(session) {
+    if (!session || !session.user) return Promise.resolve(false);
+    return buscarPerfil(session).then(function (res) {
+      if (res.error) {
+        erroLogin('Erro ao buscar seu usuário no painel: ' + res.error.message + ' Tente novamente.');
+        return false;
+      }
+      var perfil = res.data;
+      if (!perfil) {
+        erroLogin('Sua conta (' + session.user.email + ') não foi encontrada em public.usuarios. Peça ao administrador para cadastrar este e-mail no painel.');
+        if (supabase) supabase.auth.signOut().catch(function () {});
+        return false;
+      }
+      var terminar = function (unidadeNome) {
+        usuario = perfil;
+        try {
+          localStorage.setItem('usuarioLogado', JSON.stringify(Object.assign({}, perfil, {
+            unidade_nome: unidadeNome || 'Unidade Desconhecida',
+            token: session.access_token
+          })));
+        } catch (e) { console.warn('localStorage:', e); }
+        $('login').hidden = true;
+        $('app').hidden = false;
+        erroLogin('');
+        renderPerfil();
+        carregarDados().catch(function (e) {
+          console.error(e);
+          $('lista').innerHTML = '<div class="card vazio">' + esc(e && e.message ? e.message : 'Erro ao carregar dados reais.')
+            + '<br><small>Atualiza sozinho em 60s, ou recarregue a página.</small></div>';
+        });
+        clearInterval(timer);
+        timer = setInterval(function () { carregarDados().catch(function (e) { console.error(e); }); }, 60000);
+        return true;
+      };
+      if (perfil.unidade_id) {
+        return supabase.from('unidades').select('nome_unidade').eq('id', perfil.unidade_id).maybeSingle()
+          .then(function (u) { return terminar(u.data && u.data.nome_unidade); })
+          .catch(function () { return terminar(null); });
+      }
+      return terminar(perfil.nivel === 'master' ? 'Todas as Unidades' : null);
+    }).catch(function (e) {
+      erroLogin(e && e.message ? e.message : 'Erro ao entrar. Tente novamente.');
+      statusLogin('Você pode tentar entrar novamente abaixo.');
+      return false;
+    });
+  }
+
+  function fazerLogin(ev) {
+    if (ev) ev.preventDefault();
+    erroLogin('');
+    var email = $('email').value.trim();
+    var senha = $('senha').value;
+    if (!email || !senha) {
+      erroLogin('Preencha e-mail e senha para entrar.');
+      return false;
+    }
+    var btn = $('btnEntrar');
+    btn.disabled = true;
+    btn.textContent = 'Entrando…';
+    statusLogin('Conectando…');
+    carregarSupabase()
+      .then(function (sb) {
+        return comTimeout(sb.auth.signInWithPassword({ email: email, password: senha }), 15000,
+          'Tempo esgotado ao entrar. Verifique a conexão e tente novamente.');
+      })
+      .then(function (res) {
+        if (res.error) {
+          erroLogin(/invalid/i.test(res.error.message)
+            ? 'E-mail ou senha incorretos. Confira e tente novamente.'
+            : 'Não foi possível entrar: ' + res.error.message);
+          statusLogin('Use o mesmo e-mail e senha do painel.');
+          return false;
+        }
+        statusLogin('Login aceito, carregando seu usuário…');
+        return entrarComSessao(res.data.session);
+      })
+      .catch(function (e) {
+        erroLogin(e && e.message ? e.message : 'Erro de conexão ao entrar. Verifique a internet e tente novamente.');
+        statusLogin('Use o mesmo e-mail e senha do painel.');
+      })
+      .then(function () {
+        btn.disabled = false;
+        btn.textContent = 'Entrar';
+      });
+    return false;
+  }
+  function sair() {
+    clearInterval(timer);
+    detalheMac = null;
+    usuario = null;
+    try { localStorage.removeItem('usuarioLogado'); } catch (e) {}
+    var voltar = function () {
+      $('app').hidden = true;
+      $('login').hidden = false;
+      erroLogin('');
+      statusLogin('Sessão encerrada. Use o mesmo e-mail e senha do painel.');
+    };
+    if (!supabase) { voltar(); return; }
+    comTimeout(supabase.auth.signOut(), 8000, 'timeout sair').then(voltar, voltar);
+  }
+
+  // Handler ligado de imediato, sem depender do import do Supabase.
+  document.addEventListener('DOMContentLoaded', function () {
+    $('loginForm').addEventListener('submit', fazerLogin);
+    document.querySelectorAll('nav button').forEach(function (b) {
+      b.addEventListener('click', function () { mostrar(b.dataset.view); });
+    });
+    $('btnVoltar').addEventListener('click', function () { mostrar('inicio'); });
+    $('busca').addEventListener('input', renderLista);
+    $('filtroUnidade').addEventListener('change', renderLista);
+    try {
+      var salvo = JSON.parse(localStorage.getItem('usuarioLogado') || 'null');
+      if (salvo && salvo.email) $('email').value = salvo.email;
+    } catch (e) {}
+    statusLogin('Verificando sessão salva… (você já pode entrar abaixo)');
+    carregarSupabase()
+      .then(function (sb) { return comTimeout(sb.auth.getSession(), 8000, 'timeout sessao'); })
+      .then(function (res) {
+        if (res.data && res.data.session) return entrarComSessao(res.data.session);
+        return false;
+      })
+      .then(function (entrou) {
+        if (!entrou && $('app').hidden) statusLogin('Use o mesmo e-mail e senha do painel.');
+      })
+      .catch(function (e) {
+        if ($('app').hidden) {
+          statusLogin('Não foi possível verificar a sessão salva. Entre com e-mail e senha abaixo.');
+          if (e && e.message) erroLogin(e.message);
+        }
+      });
+  });
 })();
 </script>
 </body>
